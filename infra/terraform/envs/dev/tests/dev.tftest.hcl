@@ -218,3 +218,65 @@ run "app_client_token_lifetimes" {
     error_message = "Mobile refresh tokens must be valid for 90 days."
   }
 }
+
+# Key design from DOMAIN (ADR-0006). A changed key would replace the table and
+# lose its data; prevent_destroy makes such a plan fail.
+run "table_uses_the_single_table_key_design" {
+  command = plan
+
+  assert {
+    condition     = aws_dynamodb_table.main.name == "talktally-dev-main"
+    error_message = "The table must be named talktally-dev-main."
+  }
+
+  assert {
+    condition     = aws_dynamodb_table.main.billing_mode == "PAY_PER_REQUEST"
+    error_message = "The table must use on-demand capacity (ADR-0002)."
+  }
+
+  assert {
+    condition     = aws_dynamodb_table.main.hash_key == "PK" && aws_dynamodb_table.main.range_key == "SK"
+    error_message = "The table keys must be PK (partition) and SK (sort)."
+  }
+
+  # Declaring an attribute that no key uses makes every plan show a change.
+  assert {
+    condition = toset([
+      for attribute in aws_dynamodb_table.main.attribute : "${attribute.name}:${attribute.type}"
+    ]) == toset(["PK:S", "SK:S", "GSI1PK:S", "GSI1SK:S"])
+    error_message = "Only the string key attributes PK, SK, GSI1PK and GSI1SK may be declared."
+  }
+
+  assert {
+    condition = length(aws_dynamodb_table.main.global_secondary_index) == 1 && alltrue([
+      for index in aws_dynamodb_table.main.global_secondary_index :
+      index.name == "GSI1" && index.projection_type == "ALL"
+      && toset([for key in index.key_schema : "${key.key_type}:${key.attribute_name}"]) == toset(["HASH:GSI1PK", "RANGE:GSI1SK"])
+    ])
+    error_message = "The only index must be GSI1, keyed by GSI1PK and GSI1SK, with projection ALL."
+  }
+}
+
+run "table_streams_changes_and_expires_items" {
+  command = plan
+
+  # The event bus needs old and new images to see transitions (ADR-0018).
+  assert {
+    condition     = aws_dynamodb_table.main.stream_enabled && aws_dynamodb_table.main.stream_view_type == "NEW_AND_OLD_IMAGES"
+    error_message = "The stream must be enabled with new and old images."
+  }
+
+  assert {
+    condition     = one(aws_dynamodb_table.main.ttl).enabled && one(aws_dynamodb_table.main.ttl).attribute_name == "expiresAt"
+    error_message = "TTL must be enabled on the attribute expiresAt."
+  }
+}
+
+run "table_is_protected_from_deletion" {
+  command = plan
+
+  assert {
+    condition     = aws_dynamodb_table.main.deletion_protection_enabled
+    error_message = "Deletion protection must stay on: deleting the table deletes all user data."
+  }
+}
