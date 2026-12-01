@@ -271,7 +271,8 @@ Notes:
 - **Ownership is in the key.** A project item exists only under its owner's `USER#<sub>` partition. Every resolver that receives a `projectId` first reads `USER#<caller>/PROJECT#<projectId>`; if it does not exist, the request fails with `NotFound`. Child items also store `ownerId` for defence in depth.
 - **Sparse indexes** keep "open work items" and "entries waiting for review" cheap: the GSI attributes exist only in those states and are removed on transition.
 - **Applying a change set** is one `TransactWriteItems` call: the entry (operation states), and the affected work items, resources, movements, metrics, metric entries and plan items. The domain function checks the 100-item limit before writing; a larger change set is split into several transactions.
-- Usage and idempotency items use DynamoDB TTL.
+- Usage and idempotency items use DynamoDB TTL: the attribute `expiresAt` holds the expiry time as a number of epoch seconds. DynamoDB ignores other formats, and items without `expiresAt` never expire ([DynamoDB TTL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/time-to-live-ttl-before-you-start.html)).
+- The table has DynamoDB Streams with new and old images (ADR-0018) and deletion protection. Point-in-time recovery is enabled in prod only (ADR-0006).
 
 ## Change notification flow
 

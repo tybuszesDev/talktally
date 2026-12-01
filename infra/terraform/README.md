@@ -15,6 +15,7 @@ Each environment has the resource group `talktally-<env>-resources`. It lists ev
 |---|---|
 | `main.tf` | Resource group |
 | `auth.tf` | Cognito user pool `talktally-dev-users` with the app clients `web` and `mobile` ([ADR-0032](../../docs/adr/0032-user-pool-settings-and-invitations.md)); outputs in `outputs.tf`. Users are invited with `pnpm invite` ([CONTRIBUTING](../../CONTRIBUTING.md#inviting-users)) |
+| `data.tf` | DynamoDB table `talktally-dev-main` with the index `GSI1`, a stream and TTL ([ADR-0006](../../docs/adr/0006-dynamodb-single-table.md), [DOMAIN](../../docs/DOMAIN.md#dynamodb-key-design)). Deletion protection and `prevent_destroy` keep it from being deleted or replaced |
 
 `envs/prod/` holds only the resource group until F-65.
 
