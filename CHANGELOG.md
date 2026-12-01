@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/tybuszesDev/talktally/compare/v0.4.0...v0.5.0) (2026-12-01)
+
+
+### Features
+
+* **infra:** add DynamoDB table ([#108](https://github.com/tybuszesDev/talktally/issues/108)) ([4fc1a54](https://github.com/tybuszesDev/talktally/commit/4fc1a549900b3844c920e1699f43dd677d0b9dd7)), closes [#104](https://github.com/tybuszesDev/talktally/issues/104)
+
 ## [0.4.0](https://github.com/tybuszesDev/talktally/compare/v0.3.1...v0.4.0) (2026-11-16)
 
 
