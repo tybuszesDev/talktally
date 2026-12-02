@@ -86,6 +86,7 @@ pnpm invite someone@example.com --resend   # new temporary password for an exist
   - **Secret scan:** gitleaks on the commits of the pull request;
   - **PR title:** commitlint on the title;
   - **PR checklist:** fails while a Definition of Done box is unticked or not exactly one manual-test box is ticked;
+  - **GraphQL schema:** fails on breaking changes to the GraphQL schema unless the pull request has the label `breaking-approved` ([packages/graphql-schema](packages/graphql-schema/README.md#changing-the-schema));
   - **CodeQL results** (code scanning merge protection, not a status check): the analysis must have run, and new high or critical security alerts or error-level alerts block the merge. Alerts are in the [Security tab](https://github.com/tybuszesDev/talktally/security/code-scanning).
 - CodeRabbit reviews each pull request when it is opened, and again after fixes for Critical or Major findings; every review thread must be resolved before merge. Review rules, CodeRabbit fixes and commands: [docs/CODE-REVIEW.md](docs/CODE-REVIEW.md).
 - `main` accepts only squash merges of pull requests that are up to date with it; force pushes and deletion are blocked, also for the owner.

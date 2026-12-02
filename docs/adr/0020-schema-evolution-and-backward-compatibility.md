@@ -26,7 +26,7 @@ Changing the shape of an API field or a stored item in one step breaks old clien
 - Within one release, the schema only grows: new types, new optional fields, new arguments with defaults.
 - The type or meaning of an existing field never changes. A new meaning gets a new field.
 - Removal: mark the field `@deprecated(reason: ...)` first; remove it only after `minimumClientVersion` excludes every build that uses it.
-- CI compares the schema with `main` (GraphQL Inspector) and fails on breaking changes unless the pull request carries the label `breaking-approved`.
+- CI compares the schema with `main` (GraphQL Inspector) and fails on breaking changes unless the pull request carries the label `breaking-approved`. The required check is `GraphQL schema` in the pull request workflow; it runs again when a label is added or removed. Dangerous changes, such as a new enum value, are reported but pass.
 
 **Client versions**
 

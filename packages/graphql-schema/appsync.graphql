@@ -1,0 +1,24 @@
+# AWS AppSync built-in scalars and directives, declared only for local tools: GraphQL Code
+# Generator, the breaking-change check and the tests. AppSync defines them itself, so this file
+# is never deployed.
+
+# All AppSync scalars: https://docs.aws.amazon.com/appsync/latest/devguide/scalars.html
+scalar AWSDate
+scalar AWSTime
+scalar AWSDateTime
+scalar AWSTimestamp
+scalar AWSEmail
+scalar AWSJSON
+scalar AWSURL
+scalar AWSPhone
+scalar AWSIPAddress
+
+# Only the authorization modes of ADR-0005 (Cognito user pools for clients, IAM for backend
+# services). The other AppSync directives (@aws_api_key, @aws_oidc, @aws_lambda and the legacy
+# @aws_auth) are not declared, so a schema that uses them fails to build.
+# https://docs.aws.amazon.com/appsync/latest/devguide/security-authz.html
+directive @aws_cognito_user_pools(cognito_groups: [String]) on OBJECT | FIELD_DEFINITION
+directive @aws_iam on OBJECT | FIELD_DEFINITION
+
+# https://docs.aws.amazon.com/appsync/latest/devguide/aws-appsync-real-time-data.html
+directive @aws_subscribe(mutations: [String]) on FIELD_DEFINITION

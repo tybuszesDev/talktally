@@ -31,6 +31,7 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           { "context": "CI", "integration_id": 15368 },
+          { "context": "GraphQL schema", "integration_id": 15368 },
           { "context": "PR checklist", "integration_id": 15368 },
           { "context": "PR title", "integration_id": 15368 },
           { "context": "Secret scan", "integration_id": 15368 },

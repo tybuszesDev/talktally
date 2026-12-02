@@ -12,8 +12,8 @@ Web and mobile must stay in sync: when a dictation finishes processing, the phon
 **AWS AppSync GraphQL API**, one per environment.
 
 - **Authorization modes:** Cognito user pools (default, for clients) and AWS IAM (for backend services only).
-- **Schema-first:** `packages/graphql-schema/schema.graphql` is the contract. It uses AppSync scalars (`AWSDateTime`, `AWSJSON`) and directives (`@aws_cognito_user_pools`, `@aws_iam`, `@aws_subscribe`).
-- **Code generation:** GraphQL Code Generator produces resolver types for `services/api` and typed documents for `packages/client`. CI fails if generated files are out of date.
+- **Schema-first:** `packages/graphql-schema/schema.graphql` is the contract. It uses AppSync scalars (`AWSDateTime`, `AWSJSON`) and directives (`@aws_cognito_user_pools`, `@aws_iam`, `@aws_subscribe`). For local tools they are declared in `packages/graphql-schema/appsync.graphql`, which AppSync never receives because it defines them itself.
+- **Code generation:** GraphQL Code Generator produces the schema types in `packages/graphql-schema`, resolver types for `services/api` and typed documents for `packages/client`. CI fails if generated files are out of date (`graphql-codegen --check`).
 - **Resolvers:** one Lambda resolver (Node.js 24, TypeScript) that routes by `typeName.fieldName` to handlers grouped by domain area. It is split into several Lambdas only when IAM permissions or scaling needs differ. APPSYNC_JS resolvers are allowed only for trivial key lookups and must have their own tests.
 - **Subscriptions:** for example `onEntryUpdated(projectId)`, `onProjectChanged(projectId)`, `onPlanChanged(date)`.
   - Every subscription is filtered by the caller's identity. A user can never receive another user's events. This is covered by automated tests.

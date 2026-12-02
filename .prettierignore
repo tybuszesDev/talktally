@@ -3,3 +3,5 @@
 *.md
 pnpm-lock.yaml
 exports/
+# Written by GraphQL Code Generator; `graphql-codegen --check` compares it byte for byte.
+packages/graphql-schema/src/generated/

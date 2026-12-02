@@ -1,0 +1,8 @@
+{
+  "extends": "@talktally/config/tsconfig/base.json",
+  "compilerOptions": {
+    // The breaking-change check and the tests run in Node.
+    "types": ["node"]
+  },
+  "include": ["src", "scripts", "codegen.ts"]
+}

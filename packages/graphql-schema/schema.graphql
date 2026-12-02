@@ -1,0 +1,54 @@
+# The GraphQL API contract (ADR-0005). This file is deployed to AWS AppSync as it is.
+# AppSync scalars and directives are declared in appsync.graphql for local tools only.
+# Within a release the schema only grows (ADR-0020); CI fails on breaking changes.
+# Every root field names its authorization modes: Cognito user pools for clients, IAM for
+# backend services only.
+
+type Query {
+  # The signed-in user.
+  me: Me! @aws_cognito_user_pools
+}
+
+type Me @aws_cognito_user_pools {
+  # The Cognito `sub` of the user.
+  id: ID!
+  # Clients older than this version (semantic versioning) show "Update required" (ADR-0020).
+  minimumClientVersion: String!
+  # Stored settings; fields the user never set hold the defaults from packages/domain.
+  settings: Settings!
+}
+
+type Settings @aws_cognito_user_pools {
+  # IANA time zone name, for example `Europe/Warsaw`.
+  timeZone: String!
+  # BCP 47 language code of dictations, for example `pl-PL`.
+  dictationLanguage: String!
+  # Proposed changes at or above this confidence (0 to 1) are applied without review (ADR-0008).
+  autoApplyThreshold: Float!
+  # Time available for planned work each day.
+  dailyCapacity: DailyCapacity!
+  # The project preselected for a new dictation, if any.
+  activeProjectId: ID
+}
+
+type DailyCapacity @aws_cognito_user_pools {
+  # Minutes for a day without an override.
+  defaultMinutes: Int!
+  # Minutes for single weekdays; at most one entry per weekday.
+  weekdayOverrides: [WeekdayMinutes!]!
+}
+
+type WeekdayMinutes @aws_cognito_user_pools {
+  weekday: Weekday!
+  minutes: Int!
+}
+
+enum Weekday {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+  SUN
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@talktally/graphql-schema",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "codegen": "graphql-codegen --config codegen.ts",
+    "check:breaking": "node scripts/check-breaking-changes.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint . && graphql-codegen --config codegen.ts --check"
+  },
+  "devDependencies": {
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/typescript": "^7.0.1",
+    "@graphql-inspector/core": "^8.1.5",
+    "@talktally/config": "workspace:*",
+    "@types/node": "^24.19.4",
+    "eslint": "catalog:",
+    "graphql": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
