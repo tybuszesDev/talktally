@@ -50,6 +50,7 @@ Proposed changes:
 
 - **Mobile (thin capture tool).** Log in, see and check off today's plan, dictate, follow processing status, answer clarifications, switch the active project. Nothing else.
 - **Web (command center).** Projects and their dashboards, template gallery, tables of work items, inventory and metrics, plan management, dictation history, change audit and undo, settings.
+- **Capture (interim web app).** The mobile role in a browser, with the computer's microphone or on a phone from the home screen, until the iOS app is on TestFlight. A separate app that uses the same API as the mobile app ([ADR-0033](adr/0033-interim-web-capture-app.md)).
 - **Desktop (later).** The web app wrapped in Electron. Possible extras: tray icon, global shortcut to start a dictation.
 
 All apps share one account (Amazon Cognito) and see changes in real time (AWS AppSync subscriptions).

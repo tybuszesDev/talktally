@@ -70,13 +70,14 @@ Apply each row whose area the change touches.
 
 | Area | Additional checks |
 |---|---|
-| **UI (web or mobile)** | Screenshots of a small and a large screen in the pull request; [DESIGN](DESIGN.md) checklist; no serious or critical axe violations; `testID` and accessibility labels; empty, loading, error and offline states |
+| **UI (web, capture or mobile)** | Screenshots of a small and a large screen in the pull request; [DESIGN](DESIGN.md) checklist; no serious or critical axe violations; `testID` and accessibility labels; empty, loading, error and offline states |
 | **GraphQL schema** | Expand → migrate → contract ([ADR-0020](adr/0020-schema-evolution-and-backward-compatibility.md)): within a release the schema only grows; removal only after deprecation and a raised `minimumClientVersion`; the schema diff check passes. Generated code is up to date |
 | **DynamoDB data** | New access patterns are added to [DOMAIN](DOMAIN.md). Changed item shapes raise `schemaVersion`, old versions stay readable, and migrations are idempotent with a dry run ([ADR-0020](adr/0020-schema-evolution-and-backward-compatibility.md)) |
 | **Auth, IAM, resolvers, subscriptions** | Cross-user authorization tests; `/security-review`; [SECURITY-MODEL](SECURITY-MODEL.md) updated when a threat or control changes |
 | **Infrastructure** | Terraform plan reviewed, including the cost of new resource types; a new paid service requires an ADR; tags present; apply succeeded |
 | **Backend function or pipeline step** | Structured logs with the correlation ID and no user content; a metric or alarm for each new failure mode; retries and idempotency considered |
 | **AI prompt or model** | Prompt version increased; evaluation set run; report added to `docs/evals/`. The new version may not be worse than the previous report by more than 2 percentage points in **precision** (share of proposed changes that are correct) or **recall** (share of expected changes that were found) |
+| **Capture** | When a change adds or changes recording: recording checked in Chrome on a computer and in Safari on the iPhone, in a tab and from the home screen ([ADR-0033](adr/0033-interim-web-capture-app.md)) |
 | **Mobile** | Runs on the smallest and the largest supported iPhone simulator; a new native module means a new development build; permission texts are correct |
 | **New dependency** | The pull request explains why it is needed and what alternatives were considered; its license is compatible with MIT |
 
@@ -85,7 +86,7 @@ Apply each row whose area the change touches.
 1. Every issue of the milestone is Done, or moved to another milestone with a reason.
 2. The release pull request is reviewed: the changelog reads well for users. Merging it creates the tag and the GitHub Release.
 3. From M6: prod is deployed after approval, and smoke tests pass on prod.
-4. From M2: a TestFlight build of the release is installed and checked on the owner's iPhone.
+4. From M2: a TestFlight build of the release is installed and checked on the owner's iPhone, once F-24 has produced the first TestFlight build. Until then, the capture app of the release is checked on dev in Chrome on a computer and in Safari on the owner's iPhone ([ADR-0033](adr/0033-interim-web-capture-app.md)).
 5. Actual AWS cost compared with the estimate in [ADR-0002](adr/0002-serverless-aws-and-cost-guardrails.md) and noted in the release notes.
 6. README and ROADMAP reflect the new state; the demo still works.
 7. A short retrospective (what worked, what to change) is added to the release notes.
