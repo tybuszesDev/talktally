@@ -31,7 +31,7 @@ Until the iOS app can be built, a **separate lightweight web app, Capture**, tak
 **Target protocol only:**
 
 - The app talks to the backend only through `packages/client`: Cognito SRP sign-in through Amplify Auth, AppSync GraphQL operations with TanStack Query, and the `onChange` signals that trigger refetches ([ADR-0018](0018-change-notifications-through-the-event-bus.md)).
-- The presigned POST upload of [ADR-0031](0031-audio-input-formats-and-recording-quality.md) is a function in `packages/client`, built on `fetch` and `FormData`, which exist in browsers and in React Native. The iOS app uses the same function.
+- The presigned POST upload of [ADR-0031](0031-audio-input-formats-and-recording-quality.md) is a function in `packages/client`, built on `XMLHttpRequest` and `FormData`, because the upload shows its progress and `fetch` does not report upload progress; `XMLHttpRequest.upload` does ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest/upload)). React Native also has `XMLHttpRequest` built in ([React Native networking](https://reactnative.dev/docs/network)). The iOS app uses the same function; F-38 checks the progress events in the target browsers, F-41 on the iPhone.
 - No endpoint, mutation or field exists only for the capture app. When the iOS app arrives, the backend does not change.
 
 **Recording in the browser** (adds to ADR-0031):
@@ -63,7 +63,7 @@ Until the iOS app can be built, a **separate lightweight web app, Capture**, tak
 - Some UI is written three times (web, capture, iOS). Accepted, because the capture app is small and its screens mirror the iOS screens.
 - One more app client, CloudFront distribution and bucket. Cognito and the hosting cost nothing at this traffic (ADR-0002, ADR-0032).
 - Refresh tokens in browser storage can be read by a script injected into the page. The capture app has no user-generated HTML and a small dependency tree; F-27 adds a Content Security Policy.
-- The milestone Definition of Done checks a TestFlight build only once the Apple Developer Program membership is active; until then the capture app of the release is checked on dev ([WORKING-AGREEMENT](../WORKING-AGREEMENT.md#definition-of-done-milestone)).
+- The milestone Definition of Done checks a TestFlight build only after F-24 has produced the first one; until then the capture app of the release is checked on dev ([WORKING-AGREEMENT](../WORKING-AGREEMENT.md#definition-of-done-milestone)).
 - Between F-42 and F-44 an entry has a transcript but no extraction. The status of such an entry is decided in F-42.
 
 ## Alternatives considered
