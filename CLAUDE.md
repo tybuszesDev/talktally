@@ -23,6 +23,7 @@ Instructions for Claude Code in this repository. Work status lives on the [proje
 |---|---|
 | `apps/web` | Vite + React SPA (`@talktally/web`) |
 | `apps/mobile` | Expo SDK 58 app, development build (`@talktally/mobile`); `ios/` is generated and gitignored |
+| `apps/capture` | Planned (F-27, ADR-0033): interim web capture app (`@talktally/capture`) in the mobile role until the iOS app is on TestFlight |
 | `packages/config` | Shared tsconfig, ESLint, Prettier and Vitest presets |
 | `packages/domain` | Platform-neutral domain code (no DOM, React Native or AWS SDK imports) |
 | `services/`, `infra/terraform/` | Planned (ADR-0001, ADR-0003); created by the features that need them |
@@ -101,7 +102,7 @@ Each ADR in one line, as amended. Read the ADR before changing anything in its a
 | [0007](docs/adr/0007-voice-processing-pipeline.md) | Step Functions pipeline: presigned upload, S3 event, Transcribe `pl-PL`, Bedrock extraction, apply or review; audio archived, never auto-deleted. |
 | [0008](docs/adr/0008-ai-proposes-changes-code-applies-them.md) | The model only proposes a Zod-validated change set; tested code applies it, auto-applies only confident safe operations, and supports undo. |
 | [0009](docs/adr/0009-templates-over-fixed-domain-primitives.md) | Fixed domain primitives (work items, resources, metrics, plans, routines) configured by versioned templates; projects copy template seeds. |
-| [0010](docs/adr/0010-client-applications.md) | Web: Vite SPA with TanStack Router/Query, Tailwind and shadcn/ui, Electron-ready; mobile: Expo Router development build, iOS first. |
+| [0010](docs/adr/0010-client-applications.md) | Web: Vite SPA with TanStack Router/Query, Tailwind and shadcn/ui, Electron-ready; mobile: Expo Router development build, iOS first; interim capture web app until then (ADR-0033). |
 | [0011](docs/adr/0011-testing-strategy-and-quality-gates.md) | Test levels from Vitest unit to Playwright and Appium; tests in the same commit; coverage 90% for domain, 70% elsewhere, only going up. |
 | [0012](docs/adr/0012-git-workflow-and-ci-cd.md) | Trunk-based, squash merge, one Conventional Commit per pull request; lefthook locally; GitHub Actions with OIDC deploys to dev, approved prod. |
 | [0013](docs/adr/0013-event-bus-for-domain-events-and-integrations.md) | One EventBridge bus per environment fed by DynamoDB Streams through Pipes; versioned domain events; integrations later, each with an ADR. |
@@ -123,7 +124,8 @@ Each ADR in one line, as amended. Read the ADR before changing anything in its a
 | [0029](docs/adr/0029-terraform-pipeline-in-github-actions.md) | One Terraform workflow on every PR; required check `Terraform` sums fmt, validate, test, TFLint, Trivy (image by digest) and a masked dev plan comment; merge applies dev with a fresh plan; prod only static checks until F-65; no third-party cost tool, costs watched by AWS Budgets and Cost Anomaly Detection. |
 | [0030](docs/adr/0030-extraction-model-nova-pro-with-forced-tool-use.md) | Extraction uses Amazon Nova Pro (`eu.amazon.nova-pro-v1:0`, Converse API) with a forced tool call and Zod validation instead of structured outputs; Claude is denied for the account; no auto-apply until the F-45 evaluation set; ambiguous statements become clarifications. |
 | [0031](docs/adr/0031-audio-input-formats-and-recording-quality.md) | The pipeline accepts every Transcribe batch format (no conversion, `MediaFormat` from the content type) through a presigned POST limited by type and size; the pipeline copies the upload to a key clients cannot write, reads the duration from the copy and reserves it against the daily quota with a conditional update before transcription; the mobile app records mono at the best quality it can; F-41 picks the settings. |
-| [0032](docs/adr/0032-user-pool-settings-and-invitations.md) | Email is the username; deletion protection on; admin-only creation with `pnpm invite`; passwords of 15+ characters without composition rules; optional TOTP; Cognito default email (50/day) until an SES sender before F-63 or F-65; public SRP-only clients with 60-minute tokens and 30-day (web) or 90-day (mobile) refresh tokens. |
+| [0032](docs/adr/0032-user-pool-settings-and-invitations.md) | Email is the username; deletion protection on; admin-only creation with `pnpm invite`; passwords of 15+ characters without composition rules; optional TOTP; Cognito default email (50/day) until an SES sender before F-63 or F-65; public SRP-only clients with 60-minute tokens and 30-day (web, capture) or 90-day (mobile) refresh tokens. |
+| [0033](docs/adr/0033-interim-web-capture-app.md) | Until the iOS app is on TestFlight, the separate web app `apps/capture` takes the mobile role: same API through `packages/client`, `MediaRecorder` in a type Transcribe accepts, no offline queue, own Cognito client `capture`, S3 + CloudFront on `capture.(dev.)talktally.tybu.me`, audio bucket CORS for its origins; voice path moved before the rest of M3; mobile features in the "iOS app" milestone; reviewed after F-46 and F-52. |
 
 ## Owner actions
 

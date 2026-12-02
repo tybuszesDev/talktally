@@ -8,6 +8,7 @@ This page gives the overview. Each decision and its alternatives are in the [ADR
 flowchart LR
   subgraph Clients
     M[Mobile app<br/>Expo]
+    C[Capture app<br/>Vite + React, interim]
     W[Web app<br/>Vite + React]
     D[Desktop<br/>Electron, later]
   end
@@ -27,11 +28,11 @@ flowchart LR
     PL[Lambda<br/>plan suggestions]
   end
 
-  M & W & D -- sign in --> COG
-  W & D -- load app --> CF
-  M & W & D -- queries, mutations, subscriptions --> APS
+  M & C & W & D -- sign in --> COG
+  C & W & D -- load app --> CF
+  M & C & W & D -- queries, mutations, subscriptions --> APS
   APS --> API --> DDB
-  M -- presigned PUT --> S3A
+  M & C -- presigned POST --> S3A
   S3A -- object created --> EB
   EB -- start --> SFN
   SFN --> TR
@@ -48,12 +49,12 @@ flowchart LR
 
 ### Dictation (ADR-0007, ADR-0008)
 
-1. Mobile calls `createEntryUpload` and uploads audio to S3 with a presigned URL.
+1. The mobile app, or until it is on TestFlight the capture web app ([ADR-0033](adr/0033-interim-web-capture-app.md)), calls `createEntryUpload` and uploads audio to S3 with a presigned POST.
 2. EventBridge starts the Step Functions workflow for the entry.
 3. Transcribe produces the transcript. A Lambda sends it with project context to Bedrock.
 4. Bedrock returns a change set proposal that matches the schema. Code validates it.
 5. Confident, safe operations are applied in one DynamoDB transaction; the rest wait for review.
-6. Each status change is published through AppSync. Web and mobile update in real time.
+6. Each status change is published through AppSync. All clients update in real time.
 
 ### Daily plan (ADR-0009, ADR-0013)
 

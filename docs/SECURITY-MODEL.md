@@ -5,7 +5,7 @@ A lightweight threat model (STRIDE) for TalkTally. Update it when a change touch
 ## Assets
 
 - **User data:** projects, work items, inventory, transcripts, audio recordings.
-- **Credentials:** Cognito tokens on devices, AWS roles used by CI, the owner's IAM administrator user.
+- **Credentials:** Cognito tokens on devices and in browsers, AWS roles used by CI, the owner's IAM administrator user.
 - **The AWS bill.** Transcription and AI calls cost money per use, so abuse is a financial attack ("denial of wallet").
 - **The AWS account and the deployment pipeline.**
 - **The public repository** and its history.
@@ -42,6 +42,7 @@ A lightweight threat model (STRIDE) for TalkTally. Update it when a change touch
 ### Tampering
 
 - Upload URLs are scoped to one object key, one content type and a maximum size. The implementation uses a presigned POST policy with `content-length-range`, because a presigned PUT cannot limit the size.
+- The audio bucket's CORS configuration lets browsers upload only from the capture app's origins (ADR-0033). CORS restricts browsers, not other HTTP clients, so the presigned POST policy stays the control that limits uploads.
 - Change sets are validated with Zod; referenced IDs are checked against the caller's project; DynamoDB writes use condition expressions and versions.
 - Branch protection, required checks and actions pinned by commit SHA protect the pipeline.
 - CodeQL scans the code and the workflows on every pull request; new high or critical security alerts block the merge. OpenSSF Scorecard rates the repository settings weekly (ADR-0017).
@@ -56,7 +57,8 @@ A lightweight threat model (STRIDE) for TalkTally. Update it when a change touch
 ### Information disclosure
 
 - Ownership is part of the DynamoDB key design; every resolver verifies the project belongs to the caller. Subscriptions are filtered by the caller's identity. Automated tests cover cross-user access (ADR-0011).
-- S3 buckets block public access; the web bucket is read only through CloudFront Origin Access Control.
+- S3 buckets block public access; the web and capture buckets are read only through CloudFront Origin Access Control.
+- The capture app keeps Cognito tokens in browser storage, which a script injected into the page could read. It uses its own app client with 30-day refresh tokens that sign-out revokes, a Content Security Policy and `Permissions-Policy: microphone=(self)` (ADR-0033).
 - Encryption at rest everywhere (AWS-managed keys) and TLS in transit. The DynamoDB table uses the AWS owned key, its free default; AWS managed and customer managed keys add AWS KMS charges ([DynamoDB encryption at rest](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/EncryptionAtRest.html)). One exception: the `talktally-alerts` SNS topic is not encrypted at rest. AWS Budgets cannot publish to a topic encrypted with the AWS-managed key, and a customer managed key would cost about 1 USD per month. The topic carries cost alerts only, never user content ([bootstrap README](../infra/terraform/bootstrap/README.md)).
 - Logs and Sentry events never contain transcripts, audio URLs or tokens (ADR-0015).
 - gitleaks scans staged changes before each commit and every pushed commit in CI; GitHub secret scanning with push protection is enabled.
