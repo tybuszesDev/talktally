@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/tybuszesDev/talktally/compare/v0.8.0...v0.9.0) (2026-12-03)
+
+
+### Features
+
+* **web:** deploy the web app to dev ([#134](https://github.com/tybuszesDev/talktally/issues/134)) ([ab68883](https://github.com/tybuszesDev/talktally/commit/ab68883739c47bce7a338043942cc5298d9f89b0))
+
+
+### Bug Fixes
+
+* **client:** parse without generating code under the CSP ([#138](https://github.com/tybuszesDev/talktally/issues/138)) ([225cd18](https://github.com/tybuszesDev/talktally/commit/225cd18df275aa77d2eacdacbe13991090ef19e6))
+
 ## [0.8.0](https://github.com/tybuszesDev/talktally/compare/v0.7.0...v0.8.0) (2026-12-03)
 
 
