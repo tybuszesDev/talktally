@@ -1,0 +1,9 @@
+{
+  "extends": "@talktally/config/tsconfig/base.json",
+  "compilerOptions": {
+    // Tests and the MSW mocks use the Fetch API types (Request, Response), which TypeScript
+    // ships in the DOM library. tsconfig.lib.json checks the shipped code without it.
+    "lib": ["ES2024", "DOM"]
+  },
+  "include": ["src", "codegen.ts"]
+}

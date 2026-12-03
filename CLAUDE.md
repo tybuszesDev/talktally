@@ -25,6 +25,8 @@ Instructions for Claude Code in this repository. Work status lives on the [proje
 | `apps/mobile` | Expo SDK 58 app, development build (`@talktally/mobile`); `ios/` is generated and gitignored |
 | `apps/capture` | Planned (F-27, ADR-0033): interim web capture app (`@talktally/capture`) in the mobile role until the iOS app is on TestFlight |
 | `packages/config` | Shared tsconfig, ESLint, Prettier and Vitest presets |
+| `packages/client` | Shared client of the apps (`@talktally/client`): Amplify sign-in, GraphQL operations with codegen, TanStack Query hooks; MSW mocks of Cognito and AppSync in `src/mocks` |
+| `packages/design-tokens` | Design tokens from DESIGN.md and the Tailwind theme (`theme.css`) |
 | `packages/domain` | Platform-neutral domain code (no DOM, React Native or AWS SDK imports) |
 | `packages/graphql-schema` | GraphQL schema for AppSync (`schema.graphql`), tool-only AppSync declarations, generated types, breaking-change check |
 | `services/api` | Resolver Lambda of the GraphQL API (`@talktally/api`), bundled with esbuild and deployed by Terraform (ADR-0035) |
@@ -46,8 +48,11 @@ pnpm check:architecture          # dependency-cruiser: ADR-0001 import rules, cy
 pnpm check:unused                # knip: unused files, exports, dependencies and catalog entries
 pnpm invite <email>              # invite a user to the dev pool (admin session; --env, --resend)
 pnpm --filter @talktally/graphql-schema codegen        # regenerate types after a schema change
+pnpm --filter @talktally/client codegen                # regenerate typed operations (schema or operation change)
 pnpm --filter @talktally/graphql-schema check:breaking # compare the schema with origin/main
-pnpm --filter @talktally/web dev # http://localhost:5173
+pnpm --filter @talktally/web dev # http://localhost:5173, against dev (needs public/config.json)
+pnpm --filter @talktally/web config:dev # write public/config.json from Terraform outputs (admin session)
+pnpm --filter @talktally/web dev:mock   # against the MSW mocks: owner@, invited@ or totp@example.com
 pnpm --filter @talktally/mobile ios        # build and run on the iPhone 17 simulator
 pnpm --filter @talktally/mobile ios:small  # iPhone 16e; ios:large = iPhone 17 Pro Max
 pnpm --filter @talktally/mobile ios:clean  # regenerate apps/mobile/ios
@@ -129,7 +134,7 @@ Each ADR in one line, as amended. Read the ADR before changing anything in its a
 | [0029](docs/adr/0029-terraform-pipeline-in-github-actions.md) | One Terraform workflow on every PR; required check `Terraform` sums fmt, validate, test, TFLint, Trivy (image by digest) and a masked dev plan comment; merge applies dev with a fresh plan; prod only static checks until F-65; no third-party cost tool, costs watched by AWS Budgets and Cost Anomaly Detection. |
 | [0030](docs/adr/0030-extraction-model-nova-pro-with-forced-tool-use.md) | Extraction uses Amazon Nova Pro (`eu.amazon.nova-pro-v1:0`, Converse API) with a forced tool call and Zod validation instead of structured outputs; Claude is denied for the account; no auto-apply until the F-45 evaluation set; ambiguous statements become clarifications. |
 | [0031](docs/adr/0031-audio-input-formats-and-recording-quality.md) | The pipeline accepts every Transcribe batch format (no conversion, `MediaFormat` from the content type) through a presigned POST limited by type and size; the pipeline copies the upload to a key clients cannot write, reads the duration from the copy and reserves it against the daily quota with a conditional update before transcription; the mobile app records mono at the best quality it can; F-41 picks the settings. |
-| [0032](docs/adr/0032-user-pool-settings-and-invitations.md) | Email is the username; deletion protection on; admin-only creation with `pnpm invite`; passwords of 15+ characters without composition rules; optional TOTP; Cognito default email (50/day) until an SES sender before F-63 or F-65; public SRP-only clients with 60-minute tokens and 30-day (web, capture) or 90-day (mobile) refresh tokens. |
+| [0032](docs/adr/0032-user-pool-settings-and-invitations.md) | Email is the username; deletion protection on; admin-only creation with `pnpm invite`; passwords of 15+ characters without composition rules; optional TOTP; Cognito default email (50/day) until an SES sender before F-63 or F-65; public SRP-only clients with 60-minute tokens and 30-day (web, capture) or 90-day (mobile) refresh tokens, rotated on every refresh. |
 | [0033](docs/adr/0033-interim-web-capture-app.md) | Until the iOS app is on TestFlight, the separate web app `apps/capture` takes the mobile role: same API through `packages/client`, `MediaRecorder` in a type Transcribe accepts, no offline queue, own Cognito client `capture`, S3 + CloudFront on `capture.(dev.)talktally.tybu.me`, audio bucket CORS for its origins; voice path moved before the rest of M3; mobile features in the "iOS app" milestone; reviewed after F-46 and F-52. |
 | [0034](docs/adr/0034-autonomous-feature-work-in-claude-code.md) | After the owner approves a feature's plan, Claude Code works through to the pull request and the CodeRabbit round without per-edit approval; `ask` only for `.claude/**` and `.github/**`; `gh pr merge` and plain force pushes denied; stops at uncovered decisions, owner actions, AWS-credential commands and failures it cannot fix. |
 | [0035](docs/adr/0035-lambda-bundles-in-the-terraform-pipeline.md) | Each Lambda is bundled with esbuild (AWS SDK included) by a Terraform workflow job without AWS credentials; Terraform zips it with `archive_file` and deploys it by hash; the workflow also runs on changes to `services/`, `packages/` and `pnpm-lock.yaml`. |

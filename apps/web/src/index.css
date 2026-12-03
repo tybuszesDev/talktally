@@ -1,0 +1,23 @@
+@import 'tailwindcss';
+@import '@talktally/design-tokens/theme.css';
+@import '@fontsource-variable/inter';
+
+/* Names used by the shadcn/ui components, mapped to the design tokens (no new colours). */
+@theme inline {
+  --color-foreground: var(--color-text);
+  --color-primary: var(--color-text);
+  --color-primary-foreground: var(--color-background);
+  --color-secondary: var(--color-surface);
+  --color-secondary-foreground: var(--color-text);
+  --color-muted: var(--color-surface);
+  --color-muted-foreground: var(--color-text-muted);
+  --color-input: var(--color-border);
+  --color-ring: var(--color-text-muted);
+  --color-destructive: var(--color-danger);
+}
+
+@layer base {
+  body {
+    @apply bg-background text-text font-sans antialiased;
+  }
+}

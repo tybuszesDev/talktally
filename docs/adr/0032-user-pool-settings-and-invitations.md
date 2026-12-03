@@ -30,9 +30,9 @@ Facts from the AWS documentation:
 
 **App clients** `web` (also desktop later) and `mobile`:
 
-- Public clients without a secret. Only the SRP flow and refresh tokens are allowed (`ALLOW_USER_SRP_AUTH`, `ALLOW_REFRESH_TOKEN_AUTH`); no OAuth flows and no callback URLs, because there is no hosted login page (ADR-0004).
+- Public clients without a secret. Only the SRP flow is allowed (`ALLOW_USER_SRP_AUTH`); no OAuth flows and no callback URLs, because there is no hosted login page (ADR-0004).
 - `PreventUserExistenceErrors` is enabled, so sign-in and password recovery do not reveal whether an email has an account. Token revocation is enabled, so sign-out can revoke the refresh token.
-- Access and ID tokens are valid for 60 minutes. Refresh tokens are valid for 30 days on `web` and 90 days on `mobile`, where the tokens live in secure storage and signing in again on a phone is more annoying. Refresh token rotation is decided in F-22, depending on what Amplify supports.
+- Access and ID tokens are valid for 60 minutes. Refresh tokens are valid for 30 days on `web` and 90 days on `mobile`, where the tokens live in secure storage and signing in again on a phone is more annoying. Refresh token rotation is on (decided in F-22): every refresh returns a new refresh token and the old one stops working after a 10-second grace period for retries, so a stolen refresh token stops working at the user's next refresh. Amplify JS 6.21 refreshes with `GetTokensFromRefreshToken` and keeps the new token. Rotation requires the `REFRESH_TOKEN_AUTH` flow to be off, and it does not extend the validity window: a session still ends 30 or 90 days after the sign-in ([refresh tokens](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-refresh-token.html)).
 
 **Invitations:** the owner runs `pnpm invite <email>` with the administrator session ([ADR-0026](0026-admin-access-with-iam-user-and-aws-login.md)). The script calls `AdminCreateUser` through the AWS CLI with email delivery and marks the email as verified, because the invitation itself proves the address when the user signs in with the temporary password. `--resend` sends a new temporary password.
 

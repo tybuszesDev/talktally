@@ -1,0 +1,6 @@
+{
+  // The shipped code stays platform-neutral (ADR-0010): no DOM or Node.js globals.
+  "extends": "@talktally/config/tsconfig/base.json",
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts", "src/mocks"]
+}

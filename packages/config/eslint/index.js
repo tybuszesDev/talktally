@@ -30,7 +30,16 @@ export function base({ tsconfigRootDir }) {
   return [
     {
       name: 'talktally/ignores',
-      ignores: ['**/dist/', '**/coverage/', '**/build/', '**/.expo/', '**/ios/', '**/android/'],
+      ignores: [
+        '**/dist/',
+        '**/coverage/',
+        '**/build/',
+        '**/.expo/',
+        '**/ios/',
+        '**/android/',
+        // Written by GraphQL Code Generator.
+        '**/src/generated/',
+      ],
     },
     js.configs.recommended,
     ...tseslint.configs.strictTypeChecked,

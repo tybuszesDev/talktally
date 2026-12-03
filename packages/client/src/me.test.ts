@@ -1,0 +1,70 @@
+import { graphql } from 'msw/graphql';
+import { http, HttpResponse } from 'msw/http';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import { ApiError } from './api';
+import { signIn, signOut } from './auth';
+import { configureClient } from './config';
+import { fetchMe } from './me';
+import { appSyncError, createMockHandlers, mockClientConfig, mockUsers } from './mocks';
+
+const server = setupServer(...createMockHandlers());
+const api = graphql.link(mockClientConfig.graphqlUrl);
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+  configureClient(mockClientConfig);
+});
+
+afterEach(async () => {
+  await signOut();
+  server.resetHandlers();
+});
+
+afterAll(() => {
+  server.close();
+});
+
+async function apiErrorOf(attempt: Promise<unknown>): Promise<ApiError> {
+  const error = await attempt.then(
+    () => null,
+    (thrown: unknown) => thrown,
+  );
+  expect(error).toBeInstanceOf(ApiError);
+  return error as ApiError;
+}
+
+describe('fetchMe', () => {
+  it('returns the signed-in user, requested with their access token', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    const me = await fetchMe();
+    expect(me.id).toBe('mock-owner');
+    expect(me.settings.dictationLanguage).toBe('pl-PL');
+  });
+
+  it('is unauthorized without a session', async () => {
+    const error = await apiErrorOf(fetchMe());
+    expect(error.isUnauthorized).toBe(true);
+  });
+
+  it('is unauthorized when AppSync rejects the token', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    server.use(api.query('Me', () => appSyncError('UnauthorizedException', 'Unauthorized', 401)));
+    expect((await apiErrorOf(fetchMe())).isUnauthorized).toBe(true);
+  });
+
+  it('passes the error type of a failed field to the caller', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    server.use(api.query('Me', () => appSyncError('InternalFailure', 'Internal failure')));
+    const error = await apiErrorOf(fetchMe());
+    expect(error.errorType).toBe('InternalFailure');
+    expect(error.isUnauthorized).toBe(false);
+  });
+
+  it('reports a request that does not reach the API', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    server.use(http.post(mockClientConfig.graphqlUrl, () => HttpResponse.error()));
+    expect((await apiErrorOf(fetchMe())).errorType).toBe('NetworkError');
+  });
+});
