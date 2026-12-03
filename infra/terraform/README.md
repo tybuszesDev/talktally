@@ -5,7 +5,7 @@ All AWS infrastructure of TalkTally ([ADR-0003](../../docs/adr/0003-terraform-in
 | Path | Content | Applied by |
 |---|---|---|
 | [`bootstrap/`](bootstrap/README.md) | Account-level resources: state bucket, budgets and alerts, CI roles, DNS zones | The owner, locally |
-| `envs/dev/` | Root module of the dev environment, state key `envs/dev/terraform.tfstate` | CI, on every merge to `main` that changes `infra/terraform/` |
+| `envs/dev/` | Root module of the dev environment, state key `envs/dev/terraform.tfstate` | CI, on every merge to `main` that changes `infra/terraform/` or the code of a Lambda function ([ADR-0035](../../docs/adr/0035-lambda-bundles-in-the-terraform-pipeline.md)) |
 | `envs/prod/` | Root module of the prod environment, state key `envs/prod/terraform.tfstate` | Nobody yet: plan and approved apply come with F-65 |
 | `.tflint.hcl` | TFLint rules for every root module | — |
 
@@ -16,6 +16,7 @@ Each environment has the resource group `talktally-<env>-resources`. It lists ev
 | `main.tf` | Resource group |
 | `auth.tf` | Cognito user pool `talktally-dev-users` with the app clients `web` and `mobile` ([ADR-0032](../../docs/adr/0032-user-pool-settings-and-invitations.md)); outputs in `outputs.tf`. Users are invited with `pnpm invite` ([CONTRIBUTING](../../CONTRIBUTING.md#inviting-users)) |
 | `data.tf` | DynamoDB table `talktally-dev-main` with the index `GSI1`, a stream and TTL ([ADR-0006](../../docs/adr/0006-dynamodb-single-table.md), [DOMAIN](../../docs/DOMAIN.md#dynamodb-key-design)). Deletion protection and `prevent_destroy` keep it from being deleted or replaced |
+| `api.tf` | Resolver Lambda `talktally-dev-api` ([services/api](../../services/api/README.md)): Node.js 24 on arm64, X-Ray tracing, its role with the workload boundary and a least-privilege policy, the log group (30 days) and the parameter `/talktally-dev-api/minimum-client-version`. The zip is built during the plan from `services/api/dist/index.mjs` into `envs/dev/build/` |
 
 `envs/prod/` holds only the resource group until F-65.
 
@@ -30,9 +31,10 @@ Each environment has the resource group `talktally-<env>-resources`. It lists ev
 
 ## Pull requests and merges
 
-The workflow [`terraform.yml`](../../.github/workflows/terraform.yml) runs on every pull request. When the pull request changes `infra/terraform/` or the workflow:
+The workflow [`terraform.yml`](../../.github/workflows/terraform.yml) runs on every pull request. When the pull request changes `infra/terraform/`, the workflow, `services/`, `packages/` or `pnpm-lock.yaml`:
 
 - **Terraform checks:** `terraform fmt -check`, Trivy, then `init`, `validate` and `test` in every directory with a `.terraform.lock.hcl`, then TFLint. No AWS credentials.
+- **Build Lambda bundles:** `pnpm install` and the `build` script of every workspace in `services/`, without AWS credentials. The plan and apply jobs download the bundles.
 - **Plan dev:** a plan with the read-only plan role. The comment "Terraform plan: dev" shows it, with the account ID replaced by `<account-id>`.
 - **Terraform:** the required check. It passes when nothing under `infra/terraform/` changed, and otherwise only when every job above succeeded.
 
@@ -53,7 +55,7 @@ done
 (cd infra/terraform && tflint --init --config "$(pwd)/.tflint.hcl" && tflint --recursive --config "$(pwd)/.tflint.hcl")
 ```
 
-The tests mock the AWS provider: they create nothing and need no credentials.
+The tests mock the AWS and archive providers: they create nothing, need no credentials and need no Lambda bundle. A local `terraform plan` of dev zips the bundles, so build them first: `pnpm --filter './services/*' run build`.
 
 Trivy fails on every finding. To accept one, put `#trivy:ignore:<id>` with the reason on the lines right above the resource ([Trivy docs](https://trivy.dev/docs/latest/guide/scanner/misconfiguration/config/config/)).
 

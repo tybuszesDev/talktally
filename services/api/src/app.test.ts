@@ -1,0 +1,173 @@
+import { defaultSettings, settingsWithDefaults, type UserSettings } from '@talktally/domain';
+import type { AppSyncIdentity } from 'aws-lambda';
+import { describe, expect, it, vi } from 'vitest';
+
+import { createHandler } from './app';
+import type { ClientVersionSource } from './client-version';
+import type { SettingsRepository } from './settings/settings-repository';
+import {
+  appSyncEvent,
+  cognitoIdentity,
+  lambdaContext,
+  recordingLog,
+  userId,
+} from './testing/builders';
+
+function settingsRepository(settings: UserSettings = defaultSettings) {
+  return { get: vi.fn<SettingsRepository['get']>(() => Promise.resolve(settings)) };
+}
+
+function clientVersion(version = '1.2.0'): ClientVersionSource {
+  return { minimumClientVersion: () => Promise.resolve(version) };
+}
+
+function setup({
+  settings = settingsRepository(),
+  version = clientVersion(),
+}: { settings?: SettingsRepository; version?: ClientVersionSource } = {}) {
+  const log = recordingLog();
+  const handler = createHandler({ log, settings, clientVersion: version });
+  return { log, handler };
+}
+
+async function rejection(promise: Promise<unknown>): Promise<Error> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof Error) return error;
+  }
+  throw new Error('Expected the handler to throw an Error');
+}
+
+describe('Query.me', () => {
+  it('returns the caller with the default settings and the minimum client version', async () => {
+    const { handler } = setup();
+
+    const me = await handler(appSyncEvent(), lambdaContext());
+
+    expect(me).toEqual({
+      id: userId,
+      minimumClientVersion: '1.2.0',
+      settings: {
+        timeZone: 'Europe/Warsaw',
+        dictationLanguage: 'pl-PL',
+        autoApplyThreshold: 0.85,
+        dailyCapacity: { defaultMinutes: 240, weekdayOverrides: [] },
+        activeProjectId: null,
+      },
+    });
+  });
+
+  it('returns the settings the user has set', async () => {
+    const stored = settingsWithDefaults({
+      timeZone: 'Europe/London',
+      dailyCapacity: { weekdayOverrides: [{ weekday: 'SAT', minutes: 60 }] },
+      activeProjectId: 'project-1',
+    });
+    const { handler } = setup({ settings: settingsRepository(stored) });
+
+    const me = await handler(appSyncEvent(), lambdaContext());
+
+    expect(me).toMatchObject({
+      settings: {
+        timeZone: 'Europe/London',
+        dailyCapacity: { defaultMinutes: 240, weekdayOverrides: [{ weekday: 'SAT', minutes: 60 }] },
+        activeProjectId: 'project-1',
+      },
+    });
+  });
+
+  it('reads the settings of the caller, identified by the Cognito sub', async () => {
+    const settings = settingsRepository();
+    const { handler } = setup({ settings });
+
+    await handler(appSyncEvent({ identity: cognitoIdentity('other-user') }), lambdaContext());
+
+    expect(settings.get).toHaveBeenCalledExactlyOnceWith('other-user');
+  });
+
+  it.each<[string, AppSyncIdentity]>([
+    ['no identity', null],
+    [
+      'an IAM identity',
+      {
+        accountId: '123456789012',
+        cognitoIdentityPoolId: '',
+        cognitoIdentityId: '',
+        sourceIp: [],
+        username: 'service',
+        userArn: 'arn:aws:iam::123456789012:role/service',
+        cognitoIdentityAuthType: '',
+        cognitoIdentityAuthProvider: '',
+      },
+    ],
+  ])('rejects a caller with %s as Unauthorized', async (_case, identity) => {
+    const settings = settingsRepository();
+    const { handler, log } = setup({ settings });
+
+    const error = await rejection(handler(appSyncEvent({ identity }), lambdaContext()));
+
+    expect(error.name).toBe('Unauthorized');
+    expect(settings.get).not.toHaveBeenCalled();
+    expect(log.entries).toContainEqual({
+      level: 'warn',
+      content: ['Request rejected', { field: 'Query.me', errorType: 'Unauthorized' }],
+    });
+  });
+});
+
+describe('errors', () => {
+  it('reach the client as InternalFailure without internal details', async () => {
+    const failure = new Error('ResourceNotFoundException: table talktally-dev-main');
+    const { handler } = setup({ settings: { get: () => Promise.reject(failure) } });
+
+    const error = await rejection(handler(appSyncEvent(), lambdaContext()));
+
+    expect(error.name).toBe('InternalFailure');
+    expect(error.message).toBe('The request failed. Try again later.');
+  });
+
+  it('are logged with the field and the original error', async () => {
+    const failure = new Error('ResourceNotFoundException: table talktally-dev-main');
+    const { handler, log } = setup({ settings: { get: () => Promise.reject(failure) } });
+
+    await rejection(handler(appSyncEvent(), lambdaContext()));
+
+    expect(log.entries).toContainEqual({
+      level: 'error',
+      content: ['Resolver failed', { field: 'Query.me', error: failure }],
+    });
+  });
+
+  it('of a failing parameter fail the whole request', async () => {
+    const version = { minimumClientVersion: () => Promise.reject(new Error('throttled')) };
+    const { handler } = setup({ version });
+
+    const error = await rejection(handler(appSyncEvent(), lambdaContext()));
+
+    expect(error.name).toBe('InternalFailure');
+  });
+
+  it('of a field without a resolver reach the client as InternalFailure', async () => {
+    const { handler } = setup();
+
+    const error = await rejection(
+      handler(appSyncEvent({ fieldName: 'notImplemented' }), lambdaContext()),
+    );
+
+    expect(error.name).toBe('InternalFailure');
+  });
+});
+
+describe('logs', () => {
+  it('never contain the settings or the identity claims of the user (ADR-0015)', async () => {
+    const stored = settingsWithDefaults({ timeZone: 'Pacific/Chatham', activeProjectId: 'p-42' });
+    const { handler, log } = setup({ settings: settingsRepository(stored) });
+
+    await handler(appSyncEvent(), lambdaContext());
+    await rejection(handler(appSyncEvent({ identity: null }), lambdaContext()));
+
+    const logged = JSON.stringify(log.entries);
+    expect(logged).not.toMatch(/Pacific\/Chatham|p-42|user@example\.com/);
+  });
+});

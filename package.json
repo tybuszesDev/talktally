@@ -13,10 +13,11 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test && pnpm test:scripts",
     "test:scripts": "node --test scripts/*.test.mjs",
+    "test:integration": "turbo run test:integration",
     "lint": "turbo run lint && eslint scripts *.config.js && prettier --check .",
     "format": "prettier --write .",
     "check:versions": "node scripts/check-single-versions.mjs",
-    "check:architecture": "depcruise apps packages --config dependency-cruiser.config.js",
+    "check:architecture": "depcruise apps packages services --config dependency-cruiser.config.js",
     "check:unused": "knip",
     "invite": "node scripts/invite.mjs"
   },

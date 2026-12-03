@@ -1,0 +1,43 @@
+# @talktally/api
+
+The resolver Lambda of the GraphQL API ([ADR-0005](../../docs/adr/0005-graphql-api-with-appsync.md)). One function routes every field by type and field name with the [Powertools AppSync GraphQL event handler](https://docs.aws.amazon.com/powertools/typescript/latest/features/event-handler/appsync-graphql/). Terraform deploys it as `talktally-<env>-api` ([infra/terraform/envs/dev/api.tf](../../infra/terraform/envs/dev/api.tf)); F-21d connects it to AppSync.
+
+## Fields
+
+| Field | Returns |
+|---|---|
+| `Query.me` | The caller's Cognito `sub`, their settings with the defaults from `packages/domain` for every field they never set, and `minimumClientVersion` from Parameter Store (cached for 5 minutes) |
+
+## Files
+
+| Path | Content |
+|---|---|
+| `src/index.ts` | Lambda entry point: creates the AWS clients and the logger once per instance |
+| `src/app.ts` | Routing and error handling |
+| `src/me.ts` | `Query.me` |
+| `src/settings/` | Settings repository (GetItem `USER#<sub>` / `SETTINGS`) and the Zod schema of each stored version |
+| `src/client-version.ts` | Minimum client version from Parameter Store |
+| `src/testing/builders.ts` | Test data: AppSync events, Lambda context, stored items |
+| `scripts/bundle.ts` | esbuild bundle into `dist/index.mjs` ([ADR-0035](../../docs/adr/0035-lambda-bundles-in-the-terraform-pipeline.md)) |
+
+## Rules
+
+- **Errors are thrown, never returned.** With a direct Lambda resolver, AppSync turns a thrown error into a GraphQL error whose `errorType` is the error's `name` ([AppSync docs](https://docs.aws.amazon.com/appsync/latest/devguide/resolver-mapping-template-reference-lambda.html)); a returned value is always data. The Powertools router returns errors as `{ error }`, so `app.ts` wraps each resolver and throws from the handler. A `ClientError` (for example `Unauthorized`) reaches the client as it is; every other error is logged and reaches the client as `InternalFailure`, without internal details.
+- **Logs never contain user content** ([ADR-0015](../../docs/adr/0015-observability.md)): no event, no arguments, no settings values. A test checks it.
+- **Stored items carry `schemaVersion`** ([ADR-0020](../../docs/adr/0020-schema-evolution-and-backward-compatibility.md)). Each version has a Zod schema that never changes; a new version adds a schema and an upgrade step in memory. An item of an unknown version fails with `StoredItemError`, which names the attributes but never their values.
+- **Least privilege.** The function's role allows only the actions its resolvers use; a new resolver adds its actions in `api.tf`.
+
+## Tests
+
+```sh
+pnpm --filter @talktally/api test                # unit tests, no network
+pnpm --filter @talktally/api dynamodb:start      # DynamoDB Local on localhost:8000 (Colima)
+pnpm --filter @talktally/api test:integration    # repository tests against DynamoDB Local
+pnpm --filter @talktally/api dynamodb:stop
+```
+
+CI runs the integration tests against a service container with the same image. If `dynamodb:start` fails with `docker-credential-desktop: executable file not found`, the Docker config still names Docker Desktop's credential helper: remove `"credsStore": "desktop"` from `~/.docker/config.json`.
+
+## Bundle
+
+`pnpm --filter @talktally/api build` writes `dist/index.mjs`: ESM for Node.js 24 with the AWS SDK included. The Terraform workflow builds it before every plan of dev; Terraform zips it and deploys the zip with its hash.

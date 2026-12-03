@@ -27,7 +27,8 @@ Instructions for Claude Code in this repository. Work status lives on the [proje
 | `packages/config` | Shared tsconfig, ESLint, Prettier and Vitest presets |
 | `packages/domain` | Platform-neutral domain code (no DOM, React Native or AWS SDK imports) |
 | `packages/graphql-schema` | GraphQL schema for AppSync (`schema.graphql`), tool-only AppSync declarations, generated types, breaking-change check |
-| `services/`, `infra/terraform/` | Planned (ADR-0001, ADR-0003); created by the features that need them |
+| `services/api` | Resolver Lambda of the GraphQL API (`@talktally/api`), bundled with esbuild and deployed by Terraform (ADR-0035) |
+| `infra/terraform/` | Bootstrap stack and the `dev` and `prod` root modules (ADR-0003, ADR-0029) |
 | `docs/` | Vision, architecture, domain, design, security model, roadmap, working agreement, code review, ADRs |
 
 ## Commands
@@ -38,7 +39,8 @@ pnpm lint                        # ESLint in every workspace + root files + pret
 pnpm format                      # prettier --write (normally the pre-commit hook does this)
 pnpm typecheck
 pnpm test
-pnpm build                       # Vite web build and Metro iOS bundle
+pnpm test:integration            # against DynamoDB Local: pnpm --filter @talktally/api dynamodb:start (Colima)
+pnpm build                       # Vite web build, Metro iOS bundle and Lambda bundles (services/*/dist)
 pnpm check:versions              # fails if react, react-dom or typescript resolve to two versions
 pnpm check:architecture          # dependency-cruiser: ADR-0001 import rules, cycles, undeclared deps
 pnpm check:unused                # knip: unused files, exports, dependencies and catalog entries
@@ -130,6 +132,7 @@ Each ADR in one line, as amended. Read the ADR before changing anything in its a
 | [0032](docs/adr/0032-user-pool-settings-and-invitations.md) | Email is the username; deletion protection on; admin-only creation with `pnpm invite`; passwords of 15+ characters without composition rules; optional TOTP; Cognito default email (50/day) until an SES sender before F-63 or F-65; public SRP-only clients with 60-minute tokens and 30-day (web, capture) or 90-day (mobile) refresh tokens. |
 | [0033](docs/adr/0033-interim-web-capture-app.md) | Until the iOS app is on TestFlight, the separate web app `apps/capture` takes the mobile role: same API through `packages/client`, `MediaRecorder` in a type Transcribe accepts, no offline queue, own Cognito client `capture`, S3 + CloudFront on `capture.(dev.)talktally.tybu.me`, audio bucket CORS for its origins; voice path moved before the rest of M3; mobile features in the "iOS app" milestone; reviewed after F-46 and F-52. |
 | [0034](docs/adr/0034-autonomous-feature-work-in-claude-code.md) | After the owner approves a feature's plan, Claude Code works through to the pull request and the CodeRabbit round without per-edit approval; `ask` only for `.claude/**` and `.github/**`; `gh pr merge` and plain force pushes denied; stops at uncovered decisions, owner actions, AWS-credential commands and failures it cannot fix. |
+| [0035](docs/adr/0035-lambda-bundles-in-the-terraform-pipeline.md) | Each Lambda is bundled with esbuild (AWS SDK included) by a Terraform workflow job without AWS credentials; Terraform zips it with `archive_file` and deploys it by hash; the workflow also runs on changes to `services/`, `packages/` and `pnpm-lock.yaml`. |
 | [0036](docs/adr/0036-lighter-pull-request-process.md) | One pull request = one capability end to end (about 1000 hand-written lines, split by capability, not layer); at most two pull requests in review; CodeRabbit only for pull requests that change `apps/`, `packages/`, `services/` or `infra/terraform/`, started by `@coderabbitai review` (`auto_review` off); ADRs for architecture only, working rules live in WORKING-AGREEMENT and CODE-REVIEW. |
 
 ## Owner actions

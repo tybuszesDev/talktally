@@ -1,0 +1,35 @@
+{
+  "name": "@talktally/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/bundle.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.js",
+    "lint": "eslint .",
+    "dynamodb:start": "docker run --rm -d --name talktally-dynamodb-local -p 8000:8000 amazon/dynamodb-local:3.3.2@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86",
+    "dynamodb:stop": "docker stop talktally-dynamodb-local"
+  },
+  "dependencies": {
+    "@aws-lambda-powertools/event-handler": "^2.37.0",
+    "@aws-lambda-powertools/logger": "^2.37.0",
+    "@aws-lambda-powertools/parameters": "^2.37.0",
+    "@aws-sdk/client-dynamodb": "^3.1180.0",
+    "@aws-sdk/client-ssm": "^3.1180.0",
+    "@aws-sdk/lib-dynamodb": "^3.1180.0",
+    "@talktally/domain": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@talktally/config": "workspace:*",
+    "@talktally/graphql-schema": "workspace:*",
+    "@types/aws-lambda": "^8.10.164",
+    "@types/node": "^24.19.4",
+    "esbuild": "^0.28.2",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

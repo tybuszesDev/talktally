@@ -12,7 +12,7 @@ Each significant architecture decision is recorded as a short ADR: technology an
 |---|---|---|
 | [0001](0001-monorepo-pnpm-turborepo.md) | Monorepo with pnpm workspaces and Turborepo | Accepted, amended by 0033 |
 | [0002](0002-serverless-aws-and-cost-guardrails.md) | Serverless on AWS with cost guardrails | Accepted, amended by 0028 and 0030 |
-| [0003](0003-terraform-infrastructure-as-code.md) | Terraform for all infrastructure | Accepted, amended by 0027 and 0028 |
+| [0003](0003-terraform-infrastructure-as-code.md) | Terraform for all infrastructure | Accepted, amended by 0027, 0028 and 0035 |
 | [0004](0004-authentication-with-cognito.md) | Authentication with Amazon Cognito | Accepted, amended by 0032 and 0033 |
 | [0005](0005-graphql-api-with-appsync.md) | GraphQL API with AWS AppSync | Accepted, amended by 0018 |
 | [0006](0006-dynamodb-single-table.md) | DynamoDB single-table data store | Accepted |
@@ -38,12 +38,13 @@ Each significant architecture decision is recorded as a short ADR: technology an
 | [0026](0026-admin-access-with-iam-user-and-aws-login.md) | Administrator access with an IAM user and `aws login` | Accepted |
 | [0027](0027-ci-access-to-aws-with-github-oidc-roles.md) | CI access to AWS with GitHub OIDC roles | Accepted, amended by 0028 |
 | [0028](0028-route-53-zone-for-the-app-subdomain.md) | Route 53 zones for tybu.me and the app subdomain | Accepted |
-| [0029](0029-terraform-pipeline-in-github-actions.md) | Terraform pipeline in GitHub Actions | Accepted |
+| [0029](0029-terraform-pipeline-in-github-actions.md) | Terraform pipeline in GitHub Actions | Accepted, amended by 0035 |
 | [0030](0030-extraction-model-nova-pro-with-forced-tool-use.md) | Extraction model Amazon Nova Pro with a forced tool call | Accepted |
 | [0031](0031-audio-input-formats-and-recording-quality.md) | Audio input formats and recording quality | Accepted, amended by 0033 |
 | [0032](0032-user-pool-settings-and-invitations.md) | User pool settings and invitations | Accepted, amended by 0033 |
 | [0033](0033-interim-web-capture-app.md) | Interim web capture app | Accepted |
 | [0034](0034-autonomous-feature-work-in-claude-code.md) | Autonomous feature work in Claude Code | Accepted, amended by 0036 |
+| [0035](0035-lambda-bundles-in-the-terraform-pipeline.md) | Lambda bundles in the Terraform pipeline | Accepted |
 | [0036](0036-lighter-pull-request-process.md) | Lighter pull request process | Accepted |
 
 ## Template

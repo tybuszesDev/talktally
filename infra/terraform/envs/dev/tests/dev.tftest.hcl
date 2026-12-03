@@ -3,7 +3,28 @@
 # Run: terraform -chdir=infra/terraform/envs/dev init -backend=false
 #      terraform -chdir=infra/terraform/envs/dev test
 
-mock_provider "aws" {}
+mock_provider "aws" {
+  # The Lambda function checks the format of its role ARN; a random mock
+  # value fails that check when a run applies.
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/talktally-dev-api"
+    }
+  }
+}
+
+# The archive is built from services/api/dist, which exists only after
+# `pnpm build`. Mocked, the tests need no bundle.
+mock_provider "archive" {}
+
+# The boundary policy lives in the bootstrap stack; the mock gives it a fixed
+# ARN so the tests can compare it.
+override_data {
+  target = data.aws_iam_policy.workload_boundary
+  values = {
+    arn = "arn:aws:iam::123456789012:policy/talktally-workload-boundary"
+  }
+}
 
 run "names_use_the_environment_prefix" {
   command = plan
@@ -278,5 +299,128 @@ run "table_is_protected_from_deletion" {
   assert {
     condition     = aws_dynamodb_table.main.deletion_protection_enabled
     error_message = "Deletion protection must stay on: deleting the table deletes all user data."
+  }
+}
+
+# Resolver Lambda (ADR-0005, ADR-0035).
+run "api_function_runs_the_bundle_on_node_24_arm64" {
+  command = plan
+
+  assert {
+    condition     = aws_lambda_function.api.function_name == "talktally-dev-api"
+    error_message = "The resolver function must be named talktally-dev-api."
+  }
+
+  assert {
+    condition = (
+      aws_lambda_function.api.runtime == "nodejs24.x"
+      && aws_lambda_function.api.architectures == tolist(["arm64"])
+      && aws_lambda_function.api.handler == "index.handler"
+    )
+    error_message = "The function must run index.handler on Node.js 24 on arm64."
+  }
+
+  assert {
+    condition = (
+      endswith(data.archive_file.api.source_file, "/services/api/dist/index.mjs")
+      && data.archive_file.api.output_file_mode == "0644"
+      && aws_lambda_function.api.filename == data.archive_file.api.output_path
+      && aws_lambda_function.api.source_code_hash == data.archive_file.api.output_base64sha256
+    )
+    error_message = "The function must deploy the zipped bundle of services/api with a fixed file mode and the hash of the zip."
+  }
+
+  # AppSync waits at most 30 seconds for a Lambda resolver.
+  assert {
+    condition     = aws_lambda_function.api.timeout < 30
+    error_message = "The function timeout must stay below the 30-second AppSync limit."
+  }
+
+  assert {
+    condition     = aws_lambda_function.api.tracing_config[0].mode == "Active"
+    error_message = "X-Ray tracing must be active (ADR-0015)."
+  }
+
+  assert {
+    condition = aws_lambda_function.api.environment[0].variables == tomap({
+      TABLE_NAME                       = "talktally-dev-main"
+      MINIMUM_CLIENT_VERSION_PARAMETER = "/talktally-dev-api/minimum-client-version"
+      POWERTOOLS_SERVICE_NAME          = "api"
+      POWERTOOLS_LOG_LEVEL             = "INFO"
+    })
+    error_message = "The function must get the table, the parameter, the service name and log level INFO, and nothing else."
+  }
+}
+
+run "api_function_logs_to_its_log_group_with_retention" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_cloudwatch_log_group.api.name == "/aws/lambda/talktally-dev-api"
+      && aws_lambda_function.api.logging_config[0].log_group == aws_cloudwatch_log_group.api.name
+    )
+    error_message = "The function must log to /aws/lambda/talktally-dev-api."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.api.retention_in_days == 30
+    error_message = "Logs must expire after 30 days."
+  }
+}
+
+run "minimum_client_version_is_a_semantic_version" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_ssm_parameter.minimum_client_version.type == "String"
+      && can(regex("^[0-9]+[.][0-9]+[.][0-9]+$", aws_ssm_parameter.minimum_client_version.value))
+    )
+    error_message = "The minimum client version must be a plain String such as 1.2.3; the resolver rejects anything else."
+  }
+}
+
+# Apply with the mocked provider: the policy refers to ARNs that a plan does
+# not know yet. Nothing is created in AWS.
+run "api_role_has_the_boundary_and_least_privilege" {
+  command = apply
+
+  assert {
+    condition     = aws_iam_role.api.name == "talktally-dev-api"
+    error_message = "The role must be named talktally-dev-api (the deploy role manages only talktally-dev-* roles)."
+  }
+
+  assert {
+    condition     = aws_iam_role.api.permissions_boundary == "arn:aws:iam::123456789012:policy/talktally-workload-boundary"
+    error_message = "The role must carry the workload boundary (ADR-0027)."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.api.assume_role_policy).Statement == [
+      {
+        Effect    = "Allow"
+        Principal = { Service = "lambda.amazonaws.com" }
+        Action    = "sts:AssumeRole"
+      },
+    ]
+    error_message = "Only Lambda may assume the role."
+  }
+
+  assert {
+    condition = {
+      for statement in jsondecode(aws_iam_role_policy.api.policy).Statement :
+      statement.Sid => [statement.Effect, statement.Action, statement.Resource]
+      } == {
+      ReadItems                = ["Allow", ["dynamodb:GetItem"], aws_dynamodb_table.main.arn]
+      ReadMinimumClientVersion = ["Allow", ["ssm:GetParameter"], aws_ssm_parameter.minimum_client_version.arn]
+      WriteLogs                = ["Allow", ["logs:CreateLogStream", "logs:PutLogEvents"], "${aws_cloudwatch_log_group.api.arn}:log-stream:*"]
+    }
+    error_message = "The role may only read items of the table, read the parameter and write its own logs."
+  }
+
+  assert {
+    condition     = aws_iam_role_policy_attachments_exclusive.api.policy_arns == toset(["arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"])
+    error_message = "The only managed policy must be AWSXRayDaemonWriteAccess."
   }
 }

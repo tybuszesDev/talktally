@@ -25,6 +25,18 @@
     "**/__fixtures__/**",
     "scripts/fixtures/**"
   ],
+  "customManagers": [
+    {
+      "description": "The DynamoDB Local image in the start script of services/api, pinned by digest like the service container in ci.yml.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^services/api/package\\.json$/"],
+      "matchStrings": [
+        "(?<depName>amazon/dynamodb-local):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "description": "Every update is a chore without a scope: commitlint allows only workspace folder names as scopes, and dependency updates do not go into the release notes. Overrides the fix type that config:recommended gives to dependencies.",
@@ -42,6 +54,12 @@
       "matchFileNames": ["apps/mobile/**"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "mobile dependencies"
+    },
+    {
+      "description": "Backend services: one weekly pull request for minor and patch updates. The Lambda bundles include these packages, so the Terraform workflow plans and applies them.",
+      "matchFileNames": ["services/**"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "backend dependencies"
     },
     {
       "description": "Tooling: root package.json (including packageManager), shared config and domain packages, the pnpm catalog and the Node.js version.",
@@ -76,6 +94,11 @@
       "prBodyNotes": [
         "Approved by hand because GHCR has no release dates: the new digest in this pull request must have been published at least 3 days ago. Check the digest itself on the [GHCR versions page](https://github.com/aquasecurity/trivy/pkgs/container/trivy/versions?filters%5Bversion_type%5D=tagged) (\"Published ... · Digest\"). After the merge, update the local Trivy (`brew upgrade trivy`)."
       ]
+    },
+    {
+      "description": "DynamoDB Local for the integration tests: the service container in ci.yml and the local start script of services/api move together.",
+      "matchPackageNames": ["amazon/dynamodb-local"],
+      "groupName": "DynamoDB Local image"
     },
     {
       "description": "The Expo SDK decides these versions; React must match the exact version its React Native requires. Upgrade them together with `expo install --fix` after approving them in the Dependency Dashboard.",

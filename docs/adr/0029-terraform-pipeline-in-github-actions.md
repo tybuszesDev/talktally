@@ -1,6 +1,6 @@
 # ADR-0029: Terraform pipeline in GitHub Actions
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR-0035](0035-lambda-bundles-in-the-terraform-pipeline.md)
 - Date: 2026-11-15
 - Amends: [ADR-0012](0012-git-workflow-and-ci-cd.md) (how the Terraform jobs run and which check is required) and [ADR-0017](0017-code-quality-security-and-cost-checks.md) (how Trivy runs; costs are watched in AWS instead of by Infracost)
 

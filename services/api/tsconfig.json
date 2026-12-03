@@ -1,0 +1,8 @@
+{
+  "extends": "@talktally/config/tsconfig/base.json",
+  "compilerOptions": {
+    // Lambda code, the bundle script and the tests run in Node.
+    "types": ["node"]
+  },
+  "include": ["src", "scripts"]
+}
