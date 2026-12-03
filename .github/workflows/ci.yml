@@ -62,8 +62,9 @@ jobs:
           NODE_VERSION: ${{ steps.node.outputs.node-version }}
 
       # Playwright against the MSW mocks (ADR-0037), only where the change affects a workspace with a
-      # test:e2e script. The browser is installed every time: restoring a cached one takes about as
-      # long.
+      # test:e2e script (the web and capture apps). The browser is installed every time: restoring a
+      # cached one takes about as long. Both apps take Playwright from the catalog, so the browser
+      # installed through the web app serves them both.
       - name: Install the Playwright browser
         run: pnpm --filter @talktally/web exec playwright install --with-deps --only-shell chromium
 
@@ -80,7 +81,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-traces
-          path: apps/web/e2e/test-results
+          path: apps/*/e2e/test-results
           if-no-files-found: ignore
           retention-days: 7
 

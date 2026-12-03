@@ -10,6 +10,7 @@ export {
   submitTotpCode,
 } from './auth';
 export type { AuthFailure, Session, SignInStep } from './auth';
+export { isClientOutdated } from './client-version';
 export { clientConfigSchema, configureClient } from './config';
 export type { ClientConfig } from './config';
 export { fetchMe, meQueryKey, meQueryOptions, useMe } from './me';

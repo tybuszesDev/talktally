@@ -1,5 +1,6 @@
 // Runtime configuration of the apps (ADR-0004, ADR-0010): the IDs and the endpoint come from the
-// Terraform outputs of the environment (`web_app_config` in infra/terraform/envs/dev).
+// Terraform outputs of the environment (`web_app_config` and `capture_app_config` in
+// infra/terraform/envs/dev).
 import { Amplify } from 'aws-amplify';
 import { z } from 'zod';
 
