@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@graphql-typed-document-node/core": "^3.2.0",
+    "@sentry/core": "catalog:",
     "@tanstack/react-query": "catalog:",
     "aws-amplify": "^6.22.2",
     "zod": "catalog:"

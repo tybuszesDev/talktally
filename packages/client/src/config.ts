@@ -16,6 +16,14 @@ export const clientConfigSchema = z.object({
   userPoolId: z.string().min(1),
   userPoolClientId: z.string().min(1),
   graphqlUrl: z.url({ protocol: /^https$/ }),
+  // The app's Sentry project and the environment name (ADR-0015). Absent against the mocks, so
+  // local development and tests report nothing.
+  errorReporting: z
+    .object({
+      dsn: z.url({ protocol: /^https$/ }),
+      environment: z.string().min(1),
+    })
+    .optional(),
 });
 
 export type ClientConfig = z.infer<typeof clientConfigSchema>;

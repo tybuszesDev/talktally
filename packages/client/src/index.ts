@@ -13,6 +13,7 @@ export type { AuthFailure, Session, SignInStep } from './auth';
 export { isClientOutdated } from './client-version';
 export { clientConfigSchema, configureClient } from './config';
 export type { ClientConfig } from './config';
+export { createTestError, errorReportingOptions, isTestErrorRequested } from './error-reporting';
 export { fetchMe, meQueryKey, meQueryOptions, useMe } from './me';
 export type { Me } from './me';
 export { createQueryClient } from './query-client';

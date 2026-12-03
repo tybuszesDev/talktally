@@ -635,8 +635,12 @@ run "outputs_configure_the_apps" {
       userPoolId       = aws_cognito_user_pool.users.id
       userPoolClientId = aws_cognito_user_pool_client.app["web"].id
       graphqlUrl       = "https://example.appsync-api.eu-central-1.amazonaws.com/graphql"
+      errorReporting = {
+        dsn         = local.sentry_dsns["web"]
+        environment = "dev"
+      }
     }
-    error_message = "web_app_config must hold the region, the pool, the web client and the GraphQL URL."
+    error_message = "web_app_config must hold the region, the pool, the web client, the GraphQL URL and the web Sentry project."
   }
 
   assert {
@@ -645,8 +649,12 @@ run "outputs_configure_the_apps" {
       userPoolId       = aws_cognito_user_pool.users.id
       userPoolClientId = aws_cognito_user_pool_client.app["capture"].id
       graphqlUrl       = "https://example.appsync-api.eu-central-1.amazonaws.com/graphql"
+      errorReporting = {
+        dsn         = local.sentry_dsns["capture"]
+        environment = "dev"
+      }
     }
-    error_message = "capture_app_config must hold the region, the pool, the capture client and the GraphQL URL."
+    error_message = "capture_app_config must hold the region, the pool, the capture client, the GraphQL URL and the capture Sentry project."
   }
 
   # The deploy jobs write each app's config.json from this output.
@@ -681,12 +689,22 @@ run "apps_are_hosted_on_dev_subdomains" {
     error_message = "The capture app must have the web app's Content Security Policy."
   }
 
-  # The Content Security Policy lets the app reach only Cognito and AppSync.
+  # The Content Security Policy lets the app reach only Cognito, AppSync and
+  # the Sentry ingest host.
   assert {
     condition = strcontains(
       module.web.content_security_policy,
-      "connect-src 'self' https://cognito-idp.eu-central-1.amazonaws.com https://example.appsync-api.eu-central-1.amazonaws.com;",
+      "connect-src 'self' https://cognito-idp.eu-central-1.amazonaws.com https://example.appsync-api.eu-central-1.amazonaws.com https://o4512540168355840.ingest.de.sentry.io;",
     )
-    error_message = "The web app may connect only to itself, the Cognito endpoint of the region and the AppSync API."
+    error_message = "The web app may connect only to itself, the Cognito endpoint of the region, the AppSync API and Sentry."
+  }
+
+  # The Sentry DSNs must point at the ingest host that the CSP allows.
+  assert {
+    condition = alltrue([
+      for dsn in values(local.sentry_dsns) :
+      startswith(dsn, "https://") && strcontains(dsn, "@o4512540168355840.ingest.de.sentry.io/")
+    ])
+    error_message = "Every Sentry DSN must use the ingest host in connect-src."
   }
 }

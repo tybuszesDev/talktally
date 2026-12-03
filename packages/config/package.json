@@ -9,13 +9,15 @@
     "./tsconfig/react.json": "./tsconfig/react.json",
     "./vitest": "./vitest/base.js",
     "./eslint": "./eslint/index.js",
-    "./prettier": "./prettier/index.js"
+    "./prettier": "./prettier/index.js",
+    "./vite": "./vite/index.js"
   },
   "scripts": {
     "lint": "eslint ."
   },
   "dependencies": {
     "@eslint/js": "^10.0.1",
+    "@sentry/bundler-plugins": "catalog:",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-jsx-a11y-x": "^0.2.0",
     "eslint-plugin-react-hooks": "^7.1.1",

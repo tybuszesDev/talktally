@@ -192,6 +192,12 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Only for the secret SENTRY_AUTH_TOKEN, which the environment limits to main: no deployment
+    # record, and still no AWS credentials (no id-token permission).
+    # https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#using-environments-without-deployments
+    environment:
+      name: dev
+      deployment: false
     permissions:
       contents: read
     strategy:
@@ -213,8 +219,19 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # One build for every environment: config.json is added by the deploy job.
+      # One build for every environment: config.json is added by the deploy job. With the token
+      # the Sentry plugin uploads the source maps and leaves none in dist (ADR-0015).
       - run: pnpm --filter "@talktally/$APP" build
+        env:
+          APP: ${{ matrix.app }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+
+      - name: Check that no source map is deployed
+        run: |
+          if find "apps/$APP/dist" -name '*.map' | grep -q .; then
+            echo "::error::apps/$APP/dist contains source maps."
+            exit 1
+          fi
         env:
           APP: ${{ matrix.app }}
 
