@@ -30,12 +30,12 @@ Each entity has a Zod schema in `packages/domain`, which also checks the rules l
 | `activeProjectId` | ID? | project preselected on mobile |
 | `quotas` | object | see [Quotas](#quotas) |
 
-The defaults live in `defaultSettings` in `packages/domain`. The settings item stores only the fields the user has set, plus `schemaVersion` (ADR-0020); readers fill in the rest from the defaults, so a changed default reaches every user who never set that field.
+The defaults live in `defaultSettings` in `packages/domain`; `userSettingsSchema` checks complete settings (the time zone and language by shape only). The settings item stores only the fields the user has set, plus `schemaVersion` (ADR-0020); readers fill in the rest from the defaults, so a changed default reaches every user who never set that field.
 
 **Daily capacity** is the time available for planned work.
 
 - `defaultMinutes`: 240 by default, set with a slider from 60 to 600 minutes in steps of 15.
-- `weekdayOverrides`: a map from weekday (`MON` … `SUN`) to minutes. Always empty in the MVP; the UI for it comes after the MVP.
+- `weekdayOverrides`: a map from weekday (`MON` … `SUN`) to minutes, stored as a list of `{ weekday, minutes }` with at most one entry per weekday; minutes from 0 (a day off) to 600 in steps of 15. Always empty in the MVP; the UI for it comes after the MVP.
 - All code reads capacity only through one domain function, `capacityFor(settings, date)`, which returns the override for that weekday or the default. Adding per-weekday capacity later therefore changes only the settings UI, not the API, the storage or the allocation logic.
 
 ### Project
