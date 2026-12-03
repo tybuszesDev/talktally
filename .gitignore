@@ -39,4 +39,4 @@ android/
 .claude/settings.local.json
 
 # Local configuration of the web app, written by `pnpm --filter @talktally/web config:dev`
-apps/web/public/config.json
+apps/web/public/config.json*
