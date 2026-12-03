@@ -1,11 +1,13 @@
-# Resolver Lambda of the GraphQL API (ADR-0005): one function routes every
-# field by type and field name. Its code is services/api, bundled by
-# `pnpm --filter @talktally/api build` into services/api/dist/index.mjs; the
-# Terraform workflow builds it before every plan (ADR-0035). F-21d connects it
-# to AppSync.
+# GraphQL API (ADR-0005): AppSync with the schema from packages/graphql-schema
+# and one resolver Lambda that routes every field by type and field name. The
+# Lambda's code is services/api, bundled by `pnpm --filter @talktally/api
+# build` into services/api/dist/index.mjs; the Terraform workflow builds it
+# before every plan (ADR-0035).
 
 locals {
   api_function_name = "${local.name_prefix}api"
+  # ADR-0002: 14 days in dev, 30 days in prod.
+  log_retention_days = 14
 }
 
 # The zip is built during the plan, from the bundle on disk. Entries get a
@@ -37,7 +39,7 @@ resource "aws_cloudwatch_log_group" "api" {
   # The name Lambda writes to by default, created here so that it has a
   # retention period and the function needs no logs:CreateLogGroup.
   name              = "/aws/lambda/${local.api_function_name}"
-  retention_in_days = 30
+  retention_in_days = local.log_retention_days
 }
 
 # Maximum permissions of every role this stack creates (ADR-0027), found by
@@ -146,4 +148,173 @@ resource "aws_lambda_function" "api" {
     aws_iam_role_policy.api,
     aws_iam_role_policy_attachments_exclusive.api,
   ]
+}
+
+# --- AppSync -----------------------------------------------------------------
+
+# Fields resolved by the Lambda, as "Type.field". A new field in the schema
+# gets its resolver by being added here.
+locals {
+  api_lambda_fields = toset(["Query.me"])
+}
+
+data "aws_caller_identity" "current" {}
+
+data "aws_region" "current" {}
+
+# Clients sign in with the user pool (default mode); backend services such as
+# the voice pipeline sign their requests with IAM (additional mode). With an
+# additional mode, AppSync enforces the @aws_cognito_user_pools and @aws_iam
+# directives of the schema.
+resource "aws_appsync_graphql_api" "main" {
+  name                = "${local.name_prefix}api"
+  authentication_type = "AMAZON_COGNITO_USER_POOLS"
+
+  user_pool_config {
+    user_pool_id = aws_cognito_user_pool.users.id
+    # ALLOW: every signed-in user of the pool may call the fields marked for
+    # the pool; DENY would reject everyone not named in a group directive.
+    default_action = "ALLOW"
+  }
+
+  additional_authentication_provider {
+    authentication_type = "AWS_IAM"
+  }
+
+  # Deployed as it is; AppSync defines its scalars and directives itself.
+  schema = file("${path.module}/../../../../packages/graphql-schema/schema.graphql")
+
+  # Only errors are logged, without headers, context (the arguments) or
+  # resolved templates, so the logs hold no user content (ADR-0015).
+  log_config {
+    cloudwatch_logs_role_arn = aws_iam_role.api_logs.arn
+    field_log_level          = "ERROR"
+    exclude_verbose_content  = true
+  }
+
+  xray_enabled = true
+}
+
+# Accepted Trivy finding AWS-0017, as for the Lambda log group: the service key
+# encrypts the logs at no charge, and they hold no user content.
+#trivy:ignore:AWS-0017
+resource "aws_cloudwatch_log_group" "appsync" {
+  # The name AppSync writes to. Created here so that it has a retention
+  # period and the logging role needs no logs:CreateLogGroup.
+  name              = "/aws/appsync/apis/${aws_appsync_graphql_api.main.id}"
+  retention_in_days = local.log_retention_days
+}
+
+# The role AppSync assumes to write its logs. Its trust policy cannot name the
+# API (the API needs the role first), so it is limited to AppSync APIs of this
+# account and region.
+resource "aws_iam_role" "api_logs" {
+  name                 = "${local.name_prefix}api-logs"
+  description          = "Lets AppSync write the logs of the GraphQL API."
+  permissions_boundary = data.aws_iam_policy.workload_boundary.arn
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Principal = { Service = "appsync.amazonaws.com" }
+        Action    = "sts:AssumeRole"
+        Condition = {
+          StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id }
+          ArnLike      = { "aws:SourceArn" = "arn:aws:appsync:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:apis/*" }
+        }
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "api_logs" {
+  name = "write-logs"
+  role = aws_iam_role.api_logs.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "WriteLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.appsync.arn}:log-stream:*"
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policies_exclusive" "api_logs" {
+  role_name    = aws_iam_role.api_logs.name
+  policy_names = [aws_iam_role_policy.api_logs.name]
+}
+
+# The role AppSync assumes to call the resolver Lambda, only for this API.
+resource "aws_iam_role" "api_data_source" {
+  name                 = "${local.name_prefix}api-data-source"
+  description          = "Lets the GraphQL API invoke the resolver Lambda."
+  permissions_boundary = data.aws_iam_policy.workload_boundary.arn
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Principal = { Service = "appsync.amazonaws.com" }
+        Action    = "sts:AssumeRole"
+        Condition = {
+          ArnEquals = { "aws:SourceArn" = aws_appsync_graphql_api.main.arn }
+        }
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "api_data_source" {
+  name = "invoke-resolver"
+  role = aws_iam_role.api_data_source.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "InvokeResolver"
+        Effect   = "Allow"
+        Action   = ["lambda:InvokeFunction"]
+        Resource = aws_lambda_function.api.arn
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policies_exclusive" "api_data_source" {
+  role_name    = aws_iam_role.api_data_source.name
+  policy_names = [aws_iam_role_policy.api_data_source.name]
+}
+
+resource "aws_appsync_datasource" "api" {
+  api_id           = aws_appsync_graphql_api.main.id
+  name             = "resolver_lambda"
+  description      = "The resolver Lambda (services/api)."
+  type             = "AWS_LAMBDA"
+  service_role_arn = aws_iam_role.api_data_source.arn
+
+  lambda_config {
+    function_arn = aws_lambda_function.api.arn
+  }
+}
+
+# Direct Lambda resolvers: no mapping templates, so the function receives the
+# whole context (arguments, identity, field) and its result or error goes to
+# the client as it is.
+resource "aws_appsync_resolver" "lambda" {
+  for_each = local.api_lambda_fields
+
+  api_id      = aws_appsync_graphql_api.main.id
+  type        = split(".", each.key)[0]
+  field       = split(".", each.key)[1]
+  kind        = "UNIT"
+  data_source = aws_appsync_datasource.api.name
 }

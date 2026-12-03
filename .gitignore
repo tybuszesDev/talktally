@@ -37,3 +37,6 @@ android/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Local configuration of the web app, written by `pnpm --filter @talktally/web config:dev`
+apps/web/public/config.json*

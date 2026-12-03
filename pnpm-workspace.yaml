@@ -18,6 +18,8 @@ catalog:
   prettier: ^3.9.0
   graphql: ^17.1.0
   zod: ^4.6.7
+  '@tanstack/react-query': ^5.108.4
+  msw: ^3.0.8
   # Must resolve to the same version as vitest (it checks at startup).
   '@vitest/coverage-v8': ^5.1.2
 

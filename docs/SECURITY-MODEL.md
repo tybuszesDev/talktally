@@ -30,7 +30,7 @@ A lightweight threat model (STRIDE) for TalkTally. Update it when a change touch
 
 ### Spoofing
 
-- Cognito SRP sign-in with passwords of at least 15 characters, optional TOTP MFA, 60-minute access tokens and revocable refresh tokens; sign-in and password recovery do not reveal whether an account exists (ADR-0032).
+- Cognito SRP sign-in with passwords of at least 15 characters, optional TOTP MFA, 60-minute access tokens and revocable refresh tokens that rotate on every refresh; sign-in and password recovery do not reveal whether an account exists (ADR-0032).
 - OIDC trust policies match exact subjects in GitHub's immutable format, which contains the owner and repository IDs, so a recycled owner or repository name cannot produce them (ADR-0027).
   - The `plan` role trusts only pull requests of this repository.
   - The `deploy` role trusts only jobs in the `dev` environment (deployments only from `main`) and the `prod` environment (`main` and release tags, approved by the owner).
@@ -58,7 +58,7 @@ A lightweight threat model (STRIDE) for TalkTally. Update it when a change touch
 
 - Ownership is part of the DynamoDB key design; every resolver verifies the project belongs to the caller. Subscriptions are filtered by the caller's identity. Automated tests cover cross-user access (ADR-0011).
 - S3 buckets block public access; the web and capture buckets are read only through CloudFront Origin Access Control.
-- The capture app keeps Cognito tokens in browser storage, which a script injected into the page could read. It uses its own app client with 30-day refresh tokens that sign-out revokes, a Content Security Policy and `Permissions-Policy: microphone=(self)` (ADR-0033).
+- The web and capture apps keep Cognito tokens in browser storage (Amplify's default, `localStorage`), which a script injected into the page could read. Each uses its own app client with 30-day refresh tokens that rotate on every refresh and that sign-out revokes; the capture app adds a Content Security Policy and `Permissions-Policy: microphone=(self)` (ADR-0033), and the web hosting adds its own headers (F-23b).
 - Encryption at rest everywhere (AWS-managed keys) and TLS in transit. The DynamoDB table uses the AWS owned key, its free default; AWS managed and customer managed keys add AWS KMS charges ([DynamoDB encryption at rest](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/EncryptionAtRest.html)). One exception: the `talktally-alerts` SNS topic is not encrypted at rest. AWS Budgets cannot publish to a topic encrypted with the AWS-managed key, and a customer managed key would cost about 1 USD per month. The topic carries cost alerts only, never user content ([bootstrap README](../infra/terraform/bootstrap/README.md)).
 - Logs and Sentry events never contain transcripts, audio URLs or tokens (ADR-0015).
 - gitleaks scans staged changes before each commit and every pushed commit in CI; GitHub secret scanning with push protection is enabled.

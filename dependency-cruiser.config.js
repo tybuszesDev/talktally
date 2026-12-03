@@ -63,11 +63,12 @@ const config = {
     {
       name: 'not-to-dev-dep',
       comment:
-        'Shipped source code does not import devDependencies; tests and type-only imports may.',
+        'Shipped source code does not import devDependencies; tests, mocks (src/mocks/, loaded only ' +
+        'by tests and local development) and type-only imports may.',
       severity: 'error',
       from: {
         path: '^(apps|packages|services)/[^/]+/src/',
-        pathNot: '\\.(test|spec)\\.[cm]?[jt]sx?$',
+        pathNot: ['\\.(test|spec)\\.[cm]?[jt]sx?$', '^(apps|packages|services)/[^/]+/src/mocks/'],
       },
       to: { dependencyTypes: ['npm-dev'], dependencyTypesNot: ['type-only'] },
     },

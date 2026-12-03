@@ -1,0 +1,17 @@
+// Shared client of the web, capture and mobile apps: sign-in, GraphQL requests and the TanStack
+// Query hooks (ADR-0010). Platform-neutral: no DOM, React Native or AWS SDK imports.
+export { ApiError } from './api';
+export {
+  AuthError,
+  currentSession,
+  signIn,
+  signOut,
+  submitNewPassword,
+  submitTotpCode,
+} from './auth';
+export type { AuthFailure, Session, SignInStep } from './auth';
+export { clientConfigSchema, configureClient } from './config';
+export type { ClientConfig } from './config';
+export { fetchMe, meQueryKey, meQueryOptions, useMe } from './me';
+export type { Me } from './me';
+export { createQueryClient } from './query-client';

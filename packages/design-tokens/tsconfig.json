@@ -1,0 +1,8 @@
+{
+  "extends": "@talktally/config/tsconfig/base.json",
+  "compilerOptions": {
+    // The test reads theme.css from disk.
+    "types": ["node"]
+  },
+  "include": ["src"]
+}
