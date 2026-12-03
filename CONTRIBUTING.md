@@ -36,6 +36,8 @@ pnpm install   # installs dependencies and the git hooks
 | `pnpm format` | Formats all files with Prettier |
 | `pnpm typecheck` | TypeScript in every workspace |
 | `pnpm test` | Unit tests |
+| `pnpm --filter @talktally/web test:e2e` | Playwright and axe against the MSW mocks; install the browser once with `pnpm --filter @talktally/web exec playwright install chromium` |
+| `pnpm --filter @talktally/web test:smoke` | Smoke tests of the deployed web app on dev (`BASE_URL` selects another environment) |
 | `pnpm test:integration` | Integration tests against DynamoDB Local; start it first with `pnpm --filter @talktally/api dynamodb:start` (stop: `dynamodb:stop`) |
 | `pnpm build` | Web build, iOS bundle and Lambda bundles |
 | `pnpm check:architecture` | Import rules from ADR-0001 with dependency-cruiser ([dependency-cruiser.config.js](dependency-cruiser.config.js)) |

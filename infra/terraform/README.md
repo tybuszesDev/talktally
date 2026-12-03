@@ -7,6 +7,7 @@ All AWS infrastructure of TalkTally ([ADR-0003](../../docs/adr/0003-terraform-in
 | [`bootstrap/`](bootstrap/README.md) | Account-level resources: state bucket, budgets and alerts, CI roles, DNS zones | The owner, locally |
 | `envs/dev/` | Root module of the dev environment, state key `envs/dev/terraform.tfstate` | CI, on every merge to `main` that changes `infra/terraform/` or the code of a Lambda function ([ADR-0035](../../docs/adr/0035-lambda-bundles-in-the-terraform-pipeline.md)) |
 | `envs/prod/` | Root module of the prod environment, state key `envs/prod/terraform.tfstate` | Nobody yet: plan and approved apply come with F-65 |
+| `modules/static-site/` | A single-page app on its own host name: private S3 bucket, CloudFront with Origin Access Control, ACM certificate in `us-east-1`, DNS records, security headers and the SPA fallback function ([ADR-0037](../../docs/adr/0037-web-hosting-and-deployment.md)). It has its own tests and lock file | Through the root modules that use it |
 | `.tflint.hcl` | TFLint rules for every root module | — |
 
 Each environment has the resource group `talktally-<env>-resources`. It lists every resource of the environment in the AWS console (Resource Groups), selected by the tags below.
@@ -17,6 +18,7 @@ Each environment has the resource group `talktally-<env>-resources`. It lists ev
 | `auth.tf` | Cognito user pool `talktally-dev-users` with the app clients `web` and `mobile` ([ADR-0032](../../docs/adr/0032-user-pool-settings-and-invitations.md)); outputs in `outputs.tf`. Users are invited with `pnpm invite` ([CONTRIBUTING](../../CONTRIBUTING.md#inviting-users)) |
 | `data.tf` | DynamoDB table `talktally-dev-main` with the index `GSI1`, a stream and TTL ([ADR-0006](../../docs/adr/0006-dynamodb-single-table.md), [DOMAIN](../../docs/DOMAIN.md#dynamodb-key-design)). Deletion protection and `prevent_destroy` keep it from being deleted or replaced |
 | `api.tf` | Resolver Lambda `talktally-dev-api` ([services/api](../../services/api/README.md)): Node.js 24 on arm64, X-Ray tracing, its role with the workload boundary and a least-privilege policy, the log group (30 days) and the parameter `/talktally-dev-api/minimum-client-version`. The zip is built during the plan from `services/api/dist/index.mjs` into `envs/dev/build/` |
+| `web.tf` | The web app on `dev.talktally.tybu.me`, an instance of `modules/static-site`. The job "Deploy web to dev" uploads the build and `config.json` after every apply ([ADR-0037](../../docs/adr/0037-web-hosting-and-deployment.md)) |
 
 `envs/prod/` holds only the resource group until F-65.
 
@@ -38,7 +40,7 @@ The workflow [`terraform.yml`](../../.github/workflows/terraform.yml) runs on ev
 - **Plan dev:** a plan with the read-only plan role. The comment "Terraform plan: dev" shows it, with the account ID replaced by `<account-id>`.
 - **Terraform:** the required check. It passes when nothing under `infra/terraform/` changed, and otherwise only when every job above succeeded.
 
-After the merge, the job "Apply dev" plans `main` again and applies it with the deploy role, in the GitHub environment `dev`.
+After the merge, the job "Apply dev" plans `main` again and applies it with the deploy role, in the GitHub environment `dev`. The jobs "Build web app", "Deploy web to dev" and "Smoke test dev" then put the web app on `dev.talktally.tybu.me` and test it; pushes that change only `apps/web/` run them too ([ADR-0037](../../docs/adr/0037-web-hosting-and-deployment.md)).
 
 ## Local checks
 
@@ -47,7 +49,7 @@ The same checks as CI, from the repository root. Install the tools once: `brew i
 ```sh
 terraform fmt -check -recursive infra/terraform
 trivy config --exit-code 1 --skip-dirs '**/.terraform' infra/terraform
-for dir in infra/terraform/bootstrap infra/terraform/envs/dev infra/terraform/envs/prod; do
+for dir in infra/terraform/bootstrap infra/terraform/envs/dev infra/terraform/envs/prod infra/terraform/modules/static-site; do
   terraform -chdir="$dir" init -backend=false -lockfile=readonly
   terraform -chdir="$dir" validate
   terraform -chdir="$dir" test

@@ -12,7 +12,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test && pnpm test:scripts",
-    "test:scripts": "node --test scripts/*.test.mjs",
+    "test:scripts": "node --test scripts/*.test.mjs infra/terraform/modules/*/*.test.mjs",
     "test:integration": "turbo run test:integration",
     "lint": "turbo run lint && eslint scripts *.config.js && prettier --check .",
     "format": "prettier --write .",

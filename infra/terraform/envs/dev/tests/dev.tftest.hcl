@@ -27,6 +27,29 @@ mock_provider "aws" {
     }
   }
 
+  # The web app's distribution checks the format of these ARNs; random mock
+  # values fail that check. A mock set is empty; ACM returns one validation
+  # record per name.
+  mock_resource "aws_cloudfront_function" {
+    defaults = {
+      arn = "arn:aws:cloudfront::123456789012:function/talktally-dev-web-spa-fallback"
+    }
+  }
+
+  mock_resource "aws_acm_certificate" {
+    defaults = {
+      arn = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+      domain_validation_options = [
+        {
+          domain_name           = "dev.talktally.tybu.me"
+          resource_record_name  = "_abc.dev.talktally.tybu.me."
+          resource_record_type  = "CNAME"
+          resource_record_value = "_xyz.acm-validations.aws."
+        },
+      ]
+    }
+  }
+
   mock_data "aws_region" {
     defaults = {
       region = "eu-central-1"
@@ -155,6 +178,11 @@ run "user_pool_sends_invitations_by_cognito_email" {
   assert {
     condition     = strcontains(aws_cognito_user_pool.users.admin_create_user_config[0].invite_message_template[0].email_message, "expires in ${aws_cognito_user_pool.users.password_policy[0].temporary_password_validity_days} days")
     error_message = "The invitation email must state the validity of the temporary password from the password policy."
+  }
+
+  assert {
+    condition     = strcontains(aws_cognito_user_pool.users.admin_create_user_config[0].invite_message_template[0].email_message, "<a href=\"https://dev.talktally.tybu.me/sign-in\">")
+    error_message = "The invitation email must link to the sign-in page of the dev web app."
   }
 }
 
@@ -603,5 +631,23 @@ run "outputs_configure_the_web_app" {
       graphqlUrl       = "https://example.appsync-api.eu-central-1.amazonaws.com/graphql"
     }
     error_message = "web_app_config must hold the region, the pool, the web client and the GraphQL URL."
+  }
+}
+
+run "web_app_is_hosted_on_the_dev_subdomain" {
+  command = apply
+
+  assert {
+    condition     = output.web_url == "https://dev.talktally.tybu.me"
+    error_message = "The web app must be served on dev.talktally.tybu.me."
+  }
+
+  # The Content Security Policy lets the app reach only Cognito and AppSync.
+  assert {
+    condition = strcontains(
+      module.web.content_security_policy,
+      "connect-src 'self' https://cognito-idp.eu-central-1.amazonaws.com https://example.appsync-api.eu-central-1.amazonaws.com;",
+    )
+    error_message = "The web app may connect only to itself, the Cognito endpoint of the region and the AppSync API."
   }
 }

@@ -15,19 +15,26 @@
 #
 # Pushes to main: a fresh plan of dev, applied with the deploy role in the dev environment.
 # prod gets its plan and its approved apply in F-65.
+#
+# After every apply on main, the web app is deployed to dev and smoke-tested (ADR-0037): a job
+# without AWS credentials builds it, "Deploy web to dev" uploads the build and config.json (from
+# the Terraform outputs) with the deploy role, and "Smoke test dev" runs Playwright against
+# https://dev.talktally.tybu.me, again without AWS credentials.
 name: Terraform
 
 on:
   pull_request:
   push:
     branches: [main]
-    # Keep in sync with the pattern of the job "Detect Terraform changes".
+    # Keep in sync with the pattern of the job "Detect Terraform changes". apps/web/ is the
+    # exception: it only redeploys the web app and never changes the plan of a pull request.
     paths:
       - 'infra/terraform/**'
       - '.github/workflows/terraform.yml'
       - 'services/**'
       - 'packages/**'
       - 'pnpm-lock.yaml'
+      - 'apps/web/**'
 
 # Each job asks for what it needs.
 permissions: {}
@@ -109,8 +116,8 @@ jobs:
         with:
           args: config --exit-code 1 --skip-dirs=**/.terraform infra/terraform
 
-      # Root modules are the directories with a dependency lock file. -lockfile=readonly fails
-      # when a provider is missing from the committed lock file.
+      # Root modules, and shared modules with tests, are the directories with a dependency lock
+      # file. -lockfile=readonly fails when a provider is missing from the committed lock file.
       - name: Validate and test the root modules
         if: ${{ !cancelled() }}
         run: |
@@ -173,6 +180,38 @@ jobs:
         with:
           name: lambda-bundles
           path: services/*/dist/index.mjs
+          if-no-files-found: error
+          retention-days: 1
+
+  # Like the Lambda bundles: dependency code runs only in a job without AWS credentials.
+  web-build:
+    name: Build web app
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0, version from packageManager
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # One build for every environment: config.json is added by the deploy job.
+      - run: pnpm --filter @talktally/web build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-app
+          path: apps/web/dist
           if-no-files-found: error
           retention-days: 1
 
@@ -366,6 +405,13 @@ jobs:
     defaults:
       run:
         working-directory: infra/terraform/envs/dev
+    # Targets of the web deploy. None of them is secret, and none holds the account ID, which
+    # GitHub masks (a masked value would drop the output).
+    outputs:
+      web-bucket: ${{ steps.web.outputs.bucket }}
+      web-distribution-id: ${{ steps.web.outputs.distribution-id }}
+      web-url: ${{ steps.web.outputs.url }}
+      web-app-config: ${{ steps.web.outputs.config }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -396,3 +442,104 @@ jobs:
 
       - name: Apply
         run: terraform apply -lock-timeout=5m dev.tfplan
+
+      - name: Read the targets of the web deploy
+        id: web
+        run: |
+          {
+            echo "bucket=$(terraform output -raw web_bucket)"
+            echo "distribution-id=$(terraform output -raw web_distribution_id)"
+            echo "url=$(terraform output -raw web_url)"
+            echo "config=$(terraform output -json web_app_config | jq -c .)"
+          } >> "$GITHUB_OUTPUT"
+
+  # Uploads the build after every apply, so the files always match the infrastructure. Hashed
+  # assets go first and are never deleted: a tab opened before the deploy can still load its
+  # chunks. index.html and config.json follow, revalidated on every load.
+  deploy-web:
+    name: Deploy web to dev
+    needs: [apply, web-build]
+    if: ${{ !cancelled() && needs.apply.result == 'success' && needs.web-build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev
+    permissions:
+      id-token: write # OIDC token for AWS STS.
+    env:
+      BUCKET: ${{ needs.apply.outputs.web-bucket }}
+      DISTRIBUTION_ID: ${{ needs.apply.outputs.web-distribution-id }}
+      WEB_APP_CONFIG: ${{ needs.apply.outputs.web-app-config }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-app
+          path: ${{ runner.temp }}/web
+
+      # An output that GitHub dropped arrives empty.
+      - name: Write config.json
+        run: |
+          if [ -z "$BUCKET" ] || [ -z "$DISTRIBUTION_ID" ] || [ -z "$WEB_APP_CONFIG" ]; then
+            echo "::error::The job \"Apply dev\" did not pass the targets of the web deploy."
+            exit 1
+          fi
+          jq . <<<"$WEB_APP_CONFIG" > "$RUNNER_TEMP/web/config.json"
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Upload the build
+        run: |
+          aws s3 sync "$RUNNER_TEMP/web/assets" "s3://$BUCKET/assets" --no-progress \
+            --cache-control 'public, max-age=31536000, immutable'
+          aws s3 sync "$RUNNER_TEMP/web" "s3://$BUCKET" --no-progress --exclude 'assets/*' \
+            --cache-control 'no-cache'
+
+      # One wildcard path. The first 1,000 invalidation paths each month have no charge.
+      - name: Invalidate the CloudFront cache
+        run: |
+          id="$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
+            --paths '/*' --query Invalidation.Id --output text)"
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION_ID" --id "$id"
+
+  smoke:
+    name: Smoke test dev
+    needs: [apply, deploy-web]
+    if: ${{ !cancelled() && needs.deploy-web.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0, version from packageManager
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install the Playwright browser
+        run: pnpm --filter @talktally/web exec playwright install --with-deps --only-shell chromium
+
+      - name: Run the smoke tests
+        run: pnpm --filter @talktally/web test:smoke
+        env:
+          BASE_URL: ${{ needs.apply.outputs.web-url }}
+
+      # Screenshots and traces of the signed-out app only; they hold no user data.
+      - name: Keep the Playwright traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-traces
+          path: apps/web/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7

@@ -21,7 +21,8 @@ output "graphql_url" {
 }
 
 # Runtime configuration of the web app (apps/web/src/config.ts), in the shape
-# of its config.json. For local development:
+# of its config.json. The job "Deploy web to dev" uploads it next to the build
+# (ADR-0037). For local development:
 #   pnpm --filter @talktally/web config:dev
 output "web_app_config" {
   description = "Runtime configuration of the web app (config.json)."
@@ -31,4 +32,22 @@ output "web_app_config" {
     userPoolClientId = aws_cognito_user_pool_client.app["web"].id
     graphqlUrl       = aws_appsync_graphql_api.main.uris["GRAPHQL"]
   }
+}
+
+# Targets of the job "Deploy web to dev" (ADR-0037). Not secret: only
+# CloudFront reads the bucket, and only IAM principals of the account with
+# S3 rights (the deploy role, the owner) can write to it.
+output "web_bucket" {
+  description = "Bucket that holds the web app build."
+  value       = module.web.bucket_name
+}
+
+output "web_distribution_id" {
+  description = "CloudFront distribution of the web app."
+  value       = module.web.distribution_id
+}
+
+output "web_url" {
+  description = "Address of the web app."
+  value       = module.web.url
 }
