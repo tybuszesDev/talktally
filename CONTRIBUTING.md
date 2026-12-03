@@ -88,7 +88,7 @@ pnpm invite someone@example.com --resend   # new temporary password for an exist
   - **PR checklist:** fails while a Definition of Done box is unticked or not exactly one manual-test box is ticked;
   - **GraphQL schema:** fails on breaking changes to the GraphQL schema unless the pull request has the label `breaking-approved` ([packages/graphql-schema](packages/graphql-schema/README.md#changing-the-schema));
   - **CodeQL results** (code scanning merge protection, not a status check): the analysis must have run, and new high or critical security alerts or error-level alerts block the merge. Alerts are in the [Security tab](https://github.com/tybuszesDev/talktally/security/code-scanning).
-- CodeRabbit reviews each pull request when it is opened, and again after fixes for Critical or Major findings; every review thread must be resolved before merge. Review rules, CodeRabbit fixes and commands: [docs/CODE-REVIEW.md](docs/CODE-REVIEW.md).
+- CodeRabbit reviews each pull request once when it is opened, and again after fixes for Critical or Major findings. It does not start reviews by itself while the repository has fewer than 10 stars, so each review is requested with a comment that contains only `@coderabbitai review`; every review thread must be resolved before merge. Review rules, CodeRabbit fixes and commands: [docs/CODE-REVIEW.md](docs/CODE-REVIEW.md).
 - `main` accepts only squash merges of pull requests that are up to date with it; force pushes and deletion are blocked, also for the owner.
 - Only the owner merges.
 
@@ -130,5 +130,5 @@ The [Mend Renovate app](https://github.com/apps/renovate) opens the update pull 
 - **Expo SDK:** `expo`, `expo-*`, `react`, `react-dom`, `react-native` and their types wait for approval in the Dependency Dashboard issue, because the SDK decides their versions. Upgrade them with `expo install --fix`.
 - **gitleaks image:** GHCR gives no release dates, so Renovate cannot check its age. The update waits for approval in the Dependency Dashboard. Approve it once the new digest was published at least 3 days ago: an old release can get a newly pushed digest, so check the digest itself on the [GHCR versions page](https://github.com/gitleaks/gitleaks/pkgs/container/gitleaks/versions?filters%5Bversion_type%5D=tagged), not only the release date. After the merge, run `brew upgrade gitleaks` for the pre-commit hook.
 - **TypeScript** stays below 7 until typescript-eslint supports it.
-- Titles are `chore: update ...` without a scope. The `PR checklist` check skips bot pull requests; the other checks and CodeRabbit run as usual.
+- Titles are `chore: update ...` without a scope. The `PR checklist` check skips bot pull requests; the other checks run as usual. CodeRabbit reviews them only when someone posts `@coderabbitai review` ([ADR-0035](docs/adr/0035-coderabbit-reviews-started-by-a-comment.md)).
 - A "Configure Renovate" onboarding pull request is not needed: close it without merging.

@@ -1,6 +1,6 @@
 # Code review
 
-How pull requests are reviewed in TalkTally. Most code is written by Claude Code, so review is designed not to depend on the author's own judgement. Decisions: [ADR-0021](adr/0021-code-review-for-ai-written-code.md) (three layers), [ADR-0022](adr/0022-ai-assistance-commit-trailer.md) (commit trailer), [ADR-0023](adr/0023-coderabbit-review-cadence-and-fixes.md) (CodeRabbit cadence and fixes), [ADR-0034](adr/0034-autonomous-feature-work-in-claude-code.md) (Claude Code works through a feature without per-edit approval).
+How pull requests are reviewed in TalkTally. Most code is written by Claude Code, so review is designed not to depend on the author's own judgement. Decisions: [ADR-0021](adr/0021-code-review-for-ai-written-code.md) (three layers), [ADR-0022](adr/0022-ai-assistance-commit-trailer.md) (commit trailer), [ADR-0023](adr/0023-coderabbit-review-cadence-and-fixes.md) (CodeRabbit cadence and fixes), [ADR-0034](adr/0034-autonomous-feature-work-in-claude-code.md) (Claude Code works through a feature without per-edit approval), [ADR-0035](adr/0035-coderabbit-reviews-started-by-a-comment.md) (reviews started by a comment).
 
 ## Three layers
 
@@ -14,8 +14,10 @@ Claude `/code-review` is an optional pre-check before a pull request is opened. 
 
 ## When CodeRabbit reviews
 
-- **Once, automatically, when the pull request is opened.** Draft pull requests are skipped until they are marked ready for review.
-- **Later pushes are not reviewed automatically.** A comment with `@coderabbitai review` reviews the commits since the last review.
+CodeRabbit does not review public repositories with fewer than 10 stars automatically, so every review starts with a comment ([ADR-0035](adr/0035-coderabbit-reviews-started-by-a-comment.md)). The cadence is that of [ADR-0023](adr/0023-coderabbit-review-cadence-and-fixes.md):
+
+- **Once when the pull request is opened:** right after opening it (or marking a draft ready for review), Claude posts a comment that contains only `@coderabbitai review`. Other text on the same line stops CodeRabbit from recognising the command.
+- **Later pushes are not reviewed automatically.** Another `@coderabbitai review` reviews the commits since the last review.
 - **Whether a new review is needed depends on the severity** CodeRabbit gives each finding:
 
 | Findings in the review | New review |
@@ -25,6 +27,8 @@ Claude `/code-review` is an optional pre-check before a pull request is opened. 
 | Commits that add behaviour beyond the review fixes | Claude requests one and says so in the pull request |
 
 A finding the owner considers more serious than its label counts as Major. The owner can request a review at any time.
+
+Pull requests that Claude does not open (Renovate, release-please, the owner's own) are reviewed only when someone posts the command; whether Renovate pull requests should be is open in #82. The ruleset cannot tell a pull request that was never reviewed from one without findings, so the owner checks that CodeRabbit reviewed a pull request before merging it.
 
 ## What CodeRabbit looks for
 
@@ -68,6 +72,6 @@ Written as a pull request comment, or as a reply in a review thread where noted:
 | Command | Effect |
 |---|---|
 | `@coderabbitai fix comments` (reply in a finding's thread) | Commit a fix for that finding only; owner only |
-| `@coderabbitai review` | Review the commits pushed since the last review |
+| `@coderabbitai review` | Review the commits pushed since the last review; also starts the first review of a pull request |
 | `@coderabbitai full review` | Review the whole pull request again from scratch |
 | `@coderabbitai pause` / `@coderabbitai resume` | Stop or restart automatic reviews on this pull request |

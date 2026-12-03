@@ -13,8 +13,11 @@ reviews:
   high_level_summary: false
   poem: false
   suggested_reviewers: false
-  # One automatic review when a pull request is opened; later pushes only on
-  # "@coderabbitai review" (ADR-0023, docs/CODE-REVIEW.md).
+  # One review when a pull request is opened; later pushes only on "@coderabbitai review"
+  # (ADR-0023, docs/CODE-REVIEW.md). Public repositories with fewer than 10 stars get no
+  # automatic reviews, so Claude starts the first one with "@coderabbitai review" right
+  # after opening the pull request (ADR-0035). enabled stays true, so the automatic first
+  # review returns by itself once the limit no longer applies.
   auto_review:
     enabled: true
     drafts: false

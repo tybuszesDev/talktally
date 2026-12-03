@@ -32,7 +32,7 @@ Each significant decision is recorded as a short ADR. ADRs are immutable once ac
 | [0020](0020-schema-evolution-and-backward-compatibility.md) | Schema evolution and backward compatibility | Accepted |
 | [0021](0021-code-review-for-ai-written-code.md) | Code review for AI-written code | Accepted, amended by 0022, 0023, 0024 and 0034 |
 | [0022](0022-ai-assistance-commit-trailer.md) | AI assistance commit trailer | Accepted |
-| [0023](0023-coderabbit-review-cadence-and-fixes.md) | CodeRabbit review cadence and owner-requested fixes | Accepted, amended by 0034 |
+| [0023](0023-coderabbit-review-cadence-and-fixes.md) | CodeRabbit review cadence and owner-requested fixes | Accepted, amended by 0034 and 0035 |
 | [0024](0024-documentation-first-and-session-per-feature.md) | Documentation first and one session per feature | Accepted |
 | [0025](0025-release-please-with-a-github-app-token.md) | release-please with a GitHub App token | Accepted |
 | [0026](0026-admin-access-with-iam-user-and-aws-login.md) | Administrator access with an IAM user and `aws login` | Accepted |
@@ -44,6 +44,7 @@ Each significant decision is recorded as a short ADR. ADRs are immutable once ac
 | [0032](0032-user-pool-settings-and-invitations.md) | User pool settings and invitations | Accepted, amended by 0033 |
 | [0033](0033-interim-web-capture-app.md) | Interim web capture app | Accepted |
 | [0034](0034-autonomous-feature-work-in-claude-code.md) | Autonomous feature work in Claude Code | Accepted |
+| [0035](0035-coderabbit-reviews-started-by-a-comment.md) | CodeRabbit reviews started by a comment | Accepted |
 
 ## Template
 
