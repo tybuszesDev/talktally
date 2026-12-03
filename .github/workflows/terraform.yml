@@ -457,10 +457,14 @@ jobs:
   # Uploads each build after every apply, so the files always match the infrastructure. Hashed
   # assets go first and are never deleted: a tab opened before the deploy can still load its
   # chunks. index.html, config.json and the other files follow, revalidated on every load.
+  #
+  # The result of a matrix job in `needs` sums up all its legs: one failed build would skip both
+  # deploys. So only the apply is checked here; a leg whose build failed has no artifact and fails
+  # on its own, while the other app still deploys.
   deploy:
     name: Deploy ${{ matrix.app }} to dev
     needs: [apply, app-build]
-    if: ${{ !cancelled() && needs.apply.result == 'success' && needs.app-build.result == 'success' }}
+    if: ${{ !cancelled() && needs.apply.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: dev
@@ -518,11 +522,13 @@ jobs:
             --paths '/*' --query Invalidation.Id --output text)"
           aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION_ID" --id "$id"
 
-  # A failed deploy of one app fails the whole deploy matrix, so no smoke test runs then.
+  # Runs after all deploy legs, whatever their result (see the job "deploy"), so a failed deploy of
+  # one app does not skip the other app's smoke test. Each leg tests what its host serves; after a
+  # failed deploy that is the previous build, and the failed deploy already marks the run.
   smoke:
     name: Smoke test ${{ matrix.app }} on dev
     needs: [apply, deploy]
-    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    if: ${{ !cancelled() && needs.apply.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
