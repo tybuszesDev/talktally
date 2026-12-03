@@ -75,7 +75,7 @@ pnpm invite someone@example.com --resend   # new temporary password for an exist
   - types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`, `build`, `perf`;
   - optional scope: a workspace folder name (`web`, `mobile`, `domain`, `config`, ...) or `infra`;
   - AI-assisted commits end with a trailer naming the model, for example `Assisted-by: Claude Opus 5.5` ([ADR-0022](docs/adr/0022-ai-assistance-commit-trailer.md)).
-- Commit and push the branch at least once per working day. A feature larger than about two days is split into several pull requests ([ADR-0019](docs/adr/0019-feature-size-and-splitting.md)).
+- Commit and push the branch at least once per working day. A pull request delivers one capability that works end to end, may cover several issues and stays within about 1000 lines of hand-written code and tests; a larger capability is split into smaller capabilities, not into layers. At most two pull requests wait for review ([ADR-0036](docs/adr/0036-lighter-pull-request-process.md), [WORKING-AGREEMENT](docs/WORKING-AGREEMENT.md)).
 
 ## Pull requests
 
@@ -88,7 +88,7 @@ pnpm invite someone@example.com --resend   # new temporary password for an exist
   - **PR checklist:** fails while a Definition of Done box is unticked or not exactly one manual-test box is ticked;
   - **GraphQL schema:** fails on breaking changes to the GraphQL schema unless the pull request has the label `breaking-approved` ([packages/graphql-schema](packages/graphql-schema/README.md#changing-the-schema));
   - **CodeQL results** (code scanning merge protection, not a status check): the analysis must have run, and new high or critical security alerts or error-level alerts block the merge. Alerts are in the [Security tab](https://github.com/tybuszesDev/talktally/security/code-scanning).
-- CodeRabbit reviews each pull request when it is opened, and again after fixes for Critical or Major findings; every review thread must be resolved before merge. Review rules, CodeRabbit fixes and commands: [docs/CODE-REVIEW.md](docs/CODE-REVIEW.md).
+- CodeRabbit reviews pull requests that change code (`apps/`, `packages/`, `services/`, `infra/terraform/`) once when they are opened, and again after fixes for Critical or Major findings. Automatic reviews are off, so each review is requested with a comment that contains only `@coderabbitai review`; every review thread must be resolved before merge. Pull requests that change only documentation, CI, tool configuration or dependencies get no CodeRabbit review. Review rules, CodeRabbit fixes and commands: [docs/CODE-REVIEW.md](docs/CODE-REVIEW.md).
 - `main` accepts only squash merges of pull requests that are up to date with it; force pushes and deletion are blocked, also for the owner.
 - Only the owner merges.
 
@@ -130,5 +130,5 @@ The [Mend Renovate app](https://github.com/apps/renovate) opens the update pull 
 - **Expo SDK:** `expo`, `expo-*`, `react`, `react-dom`, `react-native` and their types wait for approval in the Dependency Dashboard issue, because the SDK decides their versions. Upgrade them with `expo install --fix`.
 - **gitleaks image:** GHCR gives no release dates, so Renovate cannot check its age. The update waits for approval in the Dependency Dashboard. Approve it once the new digest was published at least 3 days ago: an old release can get a newly pushed digest, so check the digest itself on the [GHCR versions page](https://github.com/gitleaks/gitleaks/pkgs/container/gitleaks/versions?filters%5Bversion_type%5D=tagged), not only the release date. After the merge, run `brew upgrade gitleaks` for the pre-commit hook.
 - **TypeScript** stays below 7 until typescript-eslint supports it.
-- Titles are `chore: update ...` without a scope. The `PR checklist` check skips bot pull requests; the other checks and CodeRabbit run as usual.
+- Titles are `chore: update ...` without a scope. The `PR checklist` check skips bot pull requests; the other checks run as usual. CodeRabbit does not review them, because they change only dependency versions ([ADR-0036](docs/adr/0036-lighter-pull-request-process.md)).
 - A "Configure Renovate" onboarding pull request is not needed: close it without merging.

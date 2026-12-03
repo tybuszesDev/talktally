@@ -1,6 +1,6 @@
 # ADR-0023: CodeRabbit review cadence and owner-requested fixes
 
-- Status: Accepted, amended by [ADR-0034](0034-autonomous-feature-work-in-claude-code.md)
+- Status: Accepted, amended by [ADR-0034](0034-autonomous-feature-work-in-claude-code.md) and [ADR-0036](0036-lighter-pull-request-process.md)
 - Date: 2026-11-06
 - Amends: [ADR-0021](0021-code-review-for-ai-written-code.md) (when CodeRabbit reviews, who may change code in a pull request)
 
