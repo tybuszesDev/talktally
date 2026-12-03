@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/tybuszesDev/talktally/compare/v0.7.0...v0.8.0) (2026-12-03)
+
+
+### Features
+
+* **web:** add sign-in to the web app against the dev API ([#132](https://github.com/tybuszesDev/talktally/issues/132)) ([e763f85](https://github.com/tybuszesDev/talktally/commit/e763f859717495d2cf280a9e612ebcb88b6bb34d))
+
 ## [0.7.0](https://github.com/tybuszesDev/talktally/compare/v0.6.0...v0.7.0) (2026-12-03)
 
 
