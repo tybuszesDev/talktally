@@ -1,22 +1,24 @@
 # Code review
 
-How pull requests are reviewed in TalkTally. Most code is written by Claude Code, so review is designed not to depend on the author's own judgement. Decisions: [ADR-0021](adr/0021-code-review-for-ai-written-code.md) (three layers), [ADR-0022](adr/0022-ai-assistance-commit-trailer.md) (commit trailer), [ADR-0023](adr/0023-coderabbit-review-cadence-and-fixes.md) (CodeRabbit cadence and fixes), [ADR-0034](adr/0034-autonomous-feature-work-in-claude-code.md) (Claude Code works through a feature without per-edit approval), [ADR-0035](adr/0035-coderabbit-reviews-started-by-a-comment.md) (reviews started by a comment).
+How pull requests are reviewed in TalkTally. Most code is written by Claude Code, so review is designed not to depend on the author's own judgement. Decisions: [ADR-0021](adr/0021-code-review-for-ai-written-code.md) (three layers), [ADR-0022](adr/0022-ai-assistance-commit-trailer.md) (commit trailer), [ADR-0023](adr/0023-coderabbit-review-cadence-and-fixes.md) (CodeRabbit cadence and fixes), [ADR-0034](adr/0034-autonomous-feature-work-in-claude-code.md) (Claude Code works through a feature without per-edit approval), [ADR-0036](adr/0036-lighter-pull-request-process.md) (which pull requests CodeRabbit reviews). These are working rules: they change in this document, without an ADR.
 
 ## Three layers
 
 | Layer | Who | What blocks the merge |
 |---|---|---|
 | 1. Deterministic tools | GitHub Actions | Required checks `CI` (lint, typecheck, test, build, architecture rules with dependency-cruiser, unused code with knip), `Secret scan` (gitleaks), `PR title` (Conventional Commit), `PR checklist` (description follows the template) and `GraphQL schema` (no unapproved breaking changes); CodeQL results with no new high or critical security alerts (code scanning merge protection) |
-| 2. Independent AI review | [CodeRabbit](https://coderabbit.ai), a reviewer from another vendor than the author | Unresolved review threads (`main` ruleset) |
+| 2. Independent AI review | [CodeRabbit](https://coderabbit.ai), a reviewer from another vendor than the author, for pull requests that change code | Unresolved review threads (`main` ruleset) |
 | 3. Owner review | The owner reads the full diff | Only the owner merges, with a squash merge in the GitHub web UI |
 
 Claude `/code-review` is an optional pre-check before a pull request is opened. `/security-review` is required for changes to authentication, IAM, resolvers and subscriptions ([WORKING-AGREEMENT](WORKING-AGREEMENT.md)).
 
 ## When CodeRabbit reviews
 
-CodeRabbit does not review public repositories with fewer than 10 stars automatically, so every review starts with a comment ([ADR-0035](adr/0035-coderabbit-reviews-started-by-a-comment.md)). The cadence is that of [ADR-0023](adr/0023-coderabbit-review-cadence-and-fixes.md):
+CodeRabbit reviews **pull requests that change code**: `apps/**`, `packages/**`, `services/**` or `infra/terraform/**`, even if they change other files too ([ADR-0036](adr/0036-lighter-pull-request-process.md)). Pull requests that change only documentation and ADRs, `.github/**` and CI, tool configuration, `scripts/**` or dependency versions, and release-please pull requests, get no CodeRabbit review; CI and the owner cover them. The owner can request a review of any pull request.
 
-- **Once when the pull request is opened:** right after opening it (or marking a draft ready for review), Claude posts a comment that contains only `@coderabbitai review`. Other text on the same line stops CodeRabbit from recognising the command.
+Automatic reviews are off (`reviews.auto_review.enabled: false`), so every review starts with a comment. CodeRabbit would not start them by itself anyway while the repository has fewer than 10 stars ([plans](https://docs.coderabbit.ai/management/plans)). The cadence is that of [ADR-0023](adr/0023-coderabbit-review-cadence-and-fixes.md):
+
+- **Once when a pull request that changes code is opened:** right after opening it (or marking a draft ready for review), Claude posts a comment that contains only `@coderabbitai review`. Other text on the same line stops CodeRabbit from recognising the command.
 - **Later pushes are not reviewed automatically.** Another `@coderabbitai review` reviews the commits since the last review.
 - **Whether a new review is needed depends on the severity** CodeRabbit gives each finding:
 
@@ -28,7 +30,7 @@ CodeRabbit does not review public repositories with fewer than 10 stars automati
 
 A finding the owner considers more serious than its label counts as Major. The owner can request a review at any time.
 
-Pull requests that Claude does not open (Renovate, release-please, the owner's own) are reviewed only when someone posts the command; whether Renovate pull requests should be is open in #82. The ruleset cannot tell a pull request that was never reviewed from one without findings, so the owner checks that CodeRabbit reviewed a pull request before merging it.
+Renovate pull requests change only dependency versions and the lockfile, so they get no CodeRabbit review (#82); neither do release-please pull requests. For the owner's own pull requests that change code, the owner posts the command. The ruleset cannot tell a pull request that was never reviewed from one without findings, so before merging a pull request that changes code, the owner checks that CodeRabbit reviewed it.
 
 ## What CodeRabbit looks for
 
@@ -74,4 +76,3 @@ Written as a pull request comment, or as a reply in a review thread where noted:
 | `@coderabbitai fix comments` (reply in a finding's thread) | Commit a fix for that finding only; owner only |
 | `@coderabbitai review` | Review the commits pushed since the last review; also starts the first review of a pull request |
 | `@coderabbitai full review` | Review the whole pull request again from scratch |
-| `@coderabbitai pause` / `@coderabbitai resume` | Stop or restart automatic reviews on this pull request |

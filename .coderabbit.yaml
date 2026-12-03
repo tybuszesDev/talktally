@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
-# Independent AI review of every pull request (ADR-0021). Every finding is fixed or answered
+# Independent AI review of pull requests that change code (ADR-0021, ADR-0036). Every finding is fixed or answered
 # before merge; the main ruleset requires resolved review threads.
 language: en-US
 tone_instructions: >-
@@ -13,13 +13,12 @@ reviews:
   high_level_summary: false
   poem: false
   suggested_reviewers: false
-  # One review when a pull request is opened; later pushes only on "@coderabbitai review"
-  # (ADR-0023, docs/CODE-REVIEW.md). Public repositories with fewer than 10 stars get no
-  # automatic reviews, so Claude starts the first one with "@coderabbitai review" right
-  # after opening the pull request (ADR-0035). enabled stays true, so the automatic first
-  # review returns by itself once the limit no longer applies.
+  # No automatic reviews: only pull requests that change code (apps/, packages/, services/,
+  # infra/terraform/) are reviewed. Claude posts "@coderabbitai review" right after opening
+  # one; later pushes are reviewed only on another "@coderabbitai review" (ADR-0023, ADR-0036,
+  # docs/CODE-REVIEW.md). The manual command works while automatic reviews are disabled.
   auto_review:
-    enabled: true
+    enabled: false
     drafts: false
     auto_incremental_review: false
   # CodeRabbit writes code only when the owner replies "@coderabbitai fix comments" in a
