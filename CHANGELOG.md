@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/tybuszesDev/talktally/compare/v0.9.0...v0.10.0) (2026-12-03)
+
+
+### Features
+
+* **capture:** add capture web app shell with sign-in, deployed to dev ([#139](https://github.com/tybuszesDev/talktally/issues/139)) ([9c07ea1](https://github.com/tybuszesDev/talktally/commit/9c07ea15ffff978715c8524de4be5b73ade0e111))
+
 ## [0.9.0](https://github.com/tybuszesDev/talktally/compare/v0.8.0...v0.9.0) (2026-12-03)
 
 
