@@ -566,10 +566,13 @@ run "graphql_api_roles_have_the_boundary_and_least_privilege" {
         Effect    = "Allow"
         Principal = { Service = "appsync.amazonaws.com" }
         Action    = "sts:AssumeRole"
-        Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
+        Condition = {
+          StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id }
+          ArnLike      = { "aws:SourceArn" = "arn:aws:appsync:eu-central-1:${data.aws_caller_identity.current.account_id}:apis/*" }
+        }
       },
     ]
-    error_message = "Only AppSync in this account may assume the logging role."
+    error_message = "Only AppSync APIs in this account and region may assume the logging role."
   }
 
   assert {

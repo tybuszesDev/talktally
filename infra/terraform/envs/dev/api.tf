@@ -204,7 +204,8 @@ resource "aws_cloudwatch_log_group" "appsync" {
 }
 
 # The role AppSync assumes to write its logs. Its trust policy cannot name the
-# API (the API needs the role first), so it is limited to this account.
+# API (the API needs the role first), so it is limited to AppSync APIs of this
+# account and region.
 resource "aws_iam_role" "api_logs" {
   name                 = "${local.name_prefix}api-logs"
   description          = "Lets AppSync write the logs of the GraphQL API."
@@ -219,6 +220,7 @@ resource "aws_iam_role" "api_logs" {
         Action    = "sts:AssumeRole"
         Condition = {
           StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id }
+          ArnLike      = { "aws:SourceArn" = "arn:aws:appsync:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:apis/*" }
         }
       },
     ]
