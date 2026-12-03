@@ -78,6 +78,7 @@ The web and capture apps report errors to Sentry ([ADR-0015](docs/adr/0015-obser
 - **Test error:** open a deployed app outside prod with `?sentry-test-error`, for example `https://dev.talktally.tybu.me/?sentry-test-error`. The app throws an uncaught `Sentry test error <time>`, which appears in the app's project with a readable stack trace.
 - **Source maps:** builds on `main` upload them with the secret `SENTRY_AUTH_TOKEN` of the `dev` environment (a Sentry organization token: Settings → Developer Settings → Organization Tokens) and deploy none. Without the token the build still passes, but the stack traces stay minified.
 - **What is sent:** errors only, without tracing or session replay; no user data, cookies, bodies, query strings or console messages ([packages/client/src/error-reporting.ts](packages/client/src/error-reporting.ts)).
+- **What Sentry stores:** both projects have "Prevent Storing of IP Addresses" on and the advanced data scrubbing rule `[Remove] [Anything] from [$user.geo.**]`, because Sentry derives a location from the connection's IP address even when it does not store the address ([docs](https://docs.sentry.io/security-legal-pii/scrubbing/server-side-scrubbing/#geographic-information)). A new Sentry project needs both settings too.
 
 ## Branches and commits
 
