@@ -36,7 +36,7 @@ resource "aws_cognito_user_pool" "users" {
       email_subject = "Your invitation to TalkTally"
       email_message = <<-EOT
         <p>You have been invited to TalkTally.</p>
-        <p>Sign in with your email address and this temporary password: <strong>{####}</strong></p>
+        <p>Sign in at <a href="${local.web_url}/sign-in">${local.web_domain}</a> with your email address and this temporary password: <strong>{####}</strong></p>
         <p>You will choose your own password when you first sign in. The temporary password expires in ${local.temporary_password_days} days.</p>
         <p>Account: {username}</p>
       EOT

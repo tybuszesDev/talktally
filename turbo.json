@@ -12,6 +12,10 @@
     "test": {
       "outputs": ["coverage/**"]
     },
+    "test:e2e": {
+      "cache": false,
+      "passThroughEnv": ["CI"]
+    },
     "test:integration": {
       "cache": false,
       "passThroughEnv": ["DYNAMODB_ENDPOINT"]

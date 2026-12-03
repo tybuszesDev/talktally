@@ -61,6 +61,29 @@ jobs:
           # .node-version names only the major version; the exact one goes into every task hash.
           NODE_VERSION: ${{ steps.node.outputs.node-version }}
 
+      # Playwright against the MSW mocks (ADR-0037), only where the change affects a workspace with a
+      # test:e2e script. The browser is installed every time: restoring a cached one takes about as
+      # long.
+      - name: Install the Playwright browser
+        run: pnpm --filter @talktally/web exec playwright install --with-deps --only-shell chromium
+
+      - name: Run end-to-end tests against the mocks
+        run: pnpm exec turbo run test:e2e $AFFECTED
+        env:
+          AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+          TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          NODE_VERSION: ${{ steps.node.outputs.node-version }}
+
+      # Screenshots and traces of the mock app only; they hold no user data.
+      - name: Keep the Playwright traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: apps/web/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Run integration tests against DynamoDB Local
         run: pnpm exec turbo run test:integration $AFFECTED
         env:

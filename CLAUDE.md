@@ -30,7 +30,7 @@ Instructions for Claude Code in this repository. Work status lives on the [proje
 | `packages/domain` | Platform-neutral domain code (no DOM, React Native or AWS SDK imports) |
 | `packages/graphql-schema` | GraphQL schema for AppSync (`schema.graphql`), tool-only AppSync declarations, generated types, breaking-change check |
 | `services/api` | Resolver Lambda of the GraphQL API (`@talktally/api`), bundled with esbuild and deployed by Terraform (ADR-0035) |
-| `infra/terraform/` | Bootstrap stack and the `dev` and `prod` root modules (ADR-0003, ADR-0029) |
+| `infra/terraform/` | Bootstrap stack, the `dev` and `prod` root modules, and shared modules in `modules/` such as `static-site` (ADR-0003, ADR-0029, ADR-0037) |
 | `docs/` | Vision, architecture, domain, design, security model, roadmap, working agreement, code review, ADRs |
 
 ## Commands
@@ -53,6 +53,8 @@ pnpm --filter @talktally/graphql-schema check:breaking # compare the schema with
 pnpm --filter @talktally/web dev # http://localhost:5173, against dev (needs public/config.json)
 pnpm --filter @talktally/web config:dev # write public/config.json from Terraform outputs (admin session)
 pnpm --filter @talktally/web dev:mock   # against the MSW mocks: owner@, invited@ or totp@example.com
+pnpm --filter @talktally/web test:e2e   # Playwright + axe against the MSW mocks (runs in PR CI)
+pnpm --filter @talktally/web test:smoke # Playwright + axe against dev.talktally.tybu.me (BASE_URL for another)
 pnpm --filter @talktally/mobile ios        # build and run on the iPhone 17 simulator
 pnpm --filter @talktally/mobile ios:small  # iPhone 16e; ios:large = iPhone 17 Pro Max
 pnpm --filter @talktally/mobile ios:clean  # regenerate apps/mobile/ios
@@ -139,6 +141,7 @@ Each ADR in one line, as amended. Read the ADR before changing anything in its a
 | [0034](docs/adr/0034-autonomous-feature-work-in-claude-code.md) | After the owner approves a feature's plan, Claude Code works through to the pull request and the CodeRabbit round without per-edit approval; `ask` only for `.claude/**` and `.github/**`; `gh pr merge` and plain force pushes denied; stops at uncovered decisions, owner actions, AWS-credential commands and failures it cannot fix. |
 | [0035](docs/adr/0035-lambda-bundles-in-the-terraform-pipeline.md) | Each Lambda is bundled with esbuild (AWS SDK included) by a Terraform workflow job without AWS credentials; Terraform zips it with `archive_file` and deploys it by hash; the workflow also runs on changes to `services/`, `packages/` and `pnpm-lock.yaml`. |
 | [0036](docs/adr/0036-lighter-pull-request-process.md) | One pull request = one capability end to end (about 1000 hand-written lines, split by capability, not layer); at most two pull requests in review; CodeRabbit only for pull requests that change `apps/`, `packages/`, `services/` or `infra/terraform/`, started by `@coderabbitai review` (`auto_review` off); ADRs for architecture only, working rules live in WORKING-AGREEMENT and CODE-REVIEW. |
+| [0037](docs/adr/0037-web-hosting-and-deployment.md) | Web and capture apps on S3 + CloudFront through the `static-site` module (OAC, ACM in `us-east-1`, CloudFront Function SPA fallback, strict CSP); after the dev apply a job without credentials builds the app, the deploy job uploads it with `config.json` from the Terraform outputs, and a Playwright + axe smoke test runs; Playwright against the MSW mocks in PR CI. |
 
 ## Owner actions
 

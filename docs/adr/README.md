@@ -20,7 +20,7 @@ Each significant architecture decision is recorded as a short ADR: technology an
 | [0008](0008-ai-proposes-changes-code-applies-them.md) | AI proposes change sets, deterministic code applies them | Accepted, amended by 0030 |
 | [0009](0009-templates-over-fixed-domain-primitives.md) | Templates configure fixed domain primitives | Accepted |
 | [0010](0010-client-applications.md) | Client applications: Vite SPA, Expo, Electron later | Accepted, amended by 0033 |
-| [0011](0011-testing-strategy-and-quality-gates.md) | Testing strategy and quality gates | Accepted |
+| [0011](0011-testing-strategy-and-quality-gates.md) | Testing strategy and quality gates | Accepted, amended by 0037 |
 | [0012](0012-git-workflow-and-ci-cd.md) | Git workflow and CI/CD | Accepted, amended by 0019, 0027, 0029 and 0036 |
 | [0013](0013-event-bus-for-domain-events-and-integrations.md) | Event bus for domain events and future integrations | Accepted |
 | [0014](0014-mobile-distribution-and-device-testing.md) | Mobile distribution and device testing | Accepted |
@@ -38,7 +38,7 @@ Each significant architecture decision is recorded as a short ADR: technology an
 | [0026](0026-admin-access-with-iam-user-and-aws-login.md) | Administrator access with an IAM user and `aws login` | Accepted |
 | [0027](0027-ci-access-to-aws-with-github-oidc-roles.md) | CI access to AWS with GitHub OIDC roles | Accepted, amended by 0028 |
 | [0028](0028-route-53-zone-for-the-app-subdomain.md) | Route 53 zones for tybu.me and the app subdomain | Accepted |
-| [0029](0029-terraform-pipeline-in-github-actions.md) | Terraform pipeline in GitHub Actions | Accepted, amended by 0035 |
+| [0029](0029-terraform-pipeline-in-github-actions.md) | Terraform pipeline in GitHub Actions | Accepted, amended by 0035 and 0037 |
 | [0030](0030-extraction-model-nova-pro-with-forced-tool-use.md) | Extraction model Amazon Nova Pro with a forced tool call | Accepted |
 | [0031](0031-audio-input-formats-and-recording-quality.md) | Audio input formats and recording quality | Accepted, amended by 0033 |
 | [0032](0032-user-pool-settings-and-invitations.md) | User pool settings and invitations | Accepted, amended by 0033 |
@@ -46,6 +46,7 @@ Each significant architecture decision is recorded as a short ADR: technology an
 | [0034](0034-autonomous-feature-work-in-claude-code.md) | Autonomous feature work in Claude Code | Accepted, amended by 0036 |
 | [0035](0035-lambda-bundles-in-the-terraform-pipeline.md) | Lambda bundles in the Terraform pipeline | Accepted |
 | [0036](0036-lighter-pull-request-process.md) | Lighter pull request process | Accepted |
+| [0037](0037-web-hosting-and-deployment.md) | Web hosting and deployment | Accepted |
 
 ## Template
 

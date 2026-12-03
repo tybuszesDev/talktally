@@ -1,6 +1,6 @@
 # ADR-0011: Testing strategy and quality gates
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR-0037](0037-web-hosting-and-deployment.md)
 - Date: 2026-11-05
 
 ## Context

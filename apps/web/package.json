@@ -14,8 +14,10 @@
     "config:dev": "mkdir -p public && terraform -chdir=../../infra/terraform/envs/dev output -json web_app_config > public/config.json.tmp && mv public/config.json.tmp public/config.json",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "test": "vitest run --coverage",
+    "test:e2e": "playwright test -c e2e/mock.config.ts",
+    "test:smoke": "playwright test -c e2e/deployed.config.ts",
     "lint": "eslint ."
   },
   "dependencies": {
@@ -32,6 +34,8 @@
     "react-dom": "catalog:"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.3.5",
     "@talktally/config": "workspace:*",
     "@testing-library/react": "^16.3.3",

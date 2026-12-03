@@ -1,5 +1,6 @@
-// Runtime configuration (ADR-0010): config.json next to the app, written by Terraform from the
-// outputs of the environment, or locally by `pnpm config:dev`. One build serves every environment.
+// Runtime configuration (ADR-0010): config.json next to the app, written from the Terraform outputs
+// of the environment by the deploy job (ADR-0037), or locally by `pnpm config:dev`. One build
+// serves every environment.
 import { clientConfigSchema, type ClientConfig } from '@talktally/client';
 
 export async function loadConfig(): Promise<ClientConfig> {

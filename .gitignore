@@ -40,3 +40,7 @@ android/
 
 # Local configuration of the web app, written by `pnpm --filter @talktally/web config:dev`
 apps/web/public/config.json*
+
+# Playwright output (apps/web/e2e)
+test-results/
+playwright-report/
