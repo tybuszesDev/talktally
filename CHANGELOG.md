@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/tybuszesDev/talktally/compare/v0.5.0...v0.6.0) (2026-12-03)
+
+
+### Features
+
+* **graphql-schema:** add GraphQL schema with codegen and breaking-change check ([#121](https://github.com/tybuszesDev/talktally/issues/121)) ([a4d4ff6](https://github.com/tybuszesDev/talktally/commit/a4d4ff69384c0ddeb347e1c03d7c73b6dbcb4094))
+
 ## [0.5.0](https://github.com/tybuszesDev/talktally/compare/v0.4.0...v0.5.0) (2026-12-01)
 
 
