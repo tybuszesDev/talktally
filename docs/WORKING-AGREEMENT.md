@@ -20,7 +20,7 @@ How a piece of work moves from an idea to production, and what "ready" and "done
 Most code is written by Claude Code under the owner's supervision ([ADR-0021](adr/0021-code-review-for-ai-written-code.md)).
 
 1. Code is written with Claude Opus 5.5 or a more capable model. The model is named in an `Assisted-by` commit trailer, for example `Assisted-by: Claude Opus 5.5` ([ADR-0022](adr/0022-ai-assistance-commit-trailer.md)).
-2. Every change to a code file is approved by the owner one by one in Claude Code. Automatic acceptance of edits is not used for code.
+2. The owner approves the plan of each feature. Claude Code then works through to the pull request and its CodeRabbit round without per-edit approval, except for edits to `.claude/**` and `.github/**`, and stops at decisions the plan does not cover, owner actions and commands that use AWS credentials ([ADR-0034](adr/0034-autonomous-feature-work-in-claude-code.md)).
 3. Only the owner merges pull requests.
 
 ## Definition of Ready

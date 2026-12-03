@@ -1,6 +1,6 @@
 # Code review
 
-How pull requests are reviewed in TalkTally. Most code is written by Claude Code, so review is designed not to depend on the author's own judgement. Decisions: [ADR-0021](adr/0021-code-review-for-ai-written-code.md) (three layers), [ADR-0022](adr/0022-ai-assistance-commit-trailer.md) (commit trailer), [ADR-0023](adr/0023-coderabbit-review-cadence-and-fixes.md) (CodeRabbit cadence and fixes).
+How pull requests are reviewed in TalkTally. Most code is written by Claude Code, so review is designed not to depend on the author's own judgement. Decisions: [ADR-0021](adr/0021-code-review-for-ai-written-code.md) (three layers), [ADR-0022](adr/0022-ai-assistance-commit-trailer.md) (commit trailer), [ADR-0023](adr/0023-coderabbit-review-cadence-and-fixes.md) (CodeRabbit cadence and fixes), [ADR-0034](adr/0034-autonomous-feature-work-in-claude-code.md) (Claude Code works through a feature without per-edit approval).
 
 ## Three layers
 
@@ -51,7 +51,7 @@ For a small, local finding the owner can reply `@coderabbitai fix comments` in t
 
 - Only the owner triggers it, per finding. The reply is the owner's approval of that change.
 - Not used: the **Fix comments** checkbox in the review comment and the same command in the pull request conversation, because they fix every unresolved finding at once, and the ongoing **Autofix** mode (`@coderabbitai autofix`, walkthrough checkbox), which keeps fixing without being asked.
-- Findings that change behaviour, tests, architecture or security are fixed in Claude Code, where every edit is approved one by one.
+- Findings that change behaviour, tests, architecture or security are fixed in Claude Code as part of the feature loop ([ADR-0034](adr/0034-autonomous-feature-work-in-claude-code.md)); the owner reads the fixes in the full diff.
 - Claude runs `git pull --ff-only` before continuing on the branch and checks the CodeRabbit commit like any other diff. CI runs on it.
 - Every other CodeRabbit feature that writes code is off: fix CI, resolve merge conflicts, unit tests, docstrings.
 
