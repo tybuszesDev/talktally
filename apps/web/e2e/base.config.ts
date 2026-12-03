@@ -9,6 +9,9 @@ const ci = Boolean(process.env.CI);
 
 export const baseConfig: PlaywrightTestConfig = {
   testMatch: '**/*.e2e.ts',
+  // Relative to this directory; the CI jobs upload traces from apps/web/e2e/test-results. The
+  // default is next to the nearest package.json.
+  outputDir: './test-results',
   forbidOnly: ci,
   reporter: ci ? [['github'], ['list']] : 'list',
   use: {
