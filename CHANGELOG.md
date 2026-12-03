@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/tybuszesDev/talktally/compare/v0.6.0...v0.7.0) (2026-12-03)
+
+
+### Features
+
+* **api:** add resolver Lambda with me query ([#128](https://github.com/tybuszesDev/talktally/issues/128)) ([8731def](https://github.com/tybuszesDev/talktally/commit/8731def1f0d521cdfefde6ed0b813ead841d7ed3))
+* **domain:** add domain primitives, units and decimals ([#127](https://github.com/tybuszesDev/talktally/issues/127)) ([23d990d](https://github.com/tybuszesDev/talktally/commit/23d990d58ab8255403ff47d881e46045dadae954))
+
 ## [0.6.0](https://github.com/tybuszesDev/talktally/compare/v0.5.0...v0.6.0) (2026-12-03)
 
 
