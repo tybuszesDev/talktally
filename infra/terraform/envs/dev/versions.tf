@@ -9,6 +9,11 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.72"
     }
+    # Zips the Lambda bundles (api.tf).
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.8"
+    }
   }
 
   # State lives in the bucket of the bootstrap stack. The key starts with

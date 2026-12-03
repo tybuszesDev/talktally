@@ -20,6 +20,13 @@ jobs:
     name: CI
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # DynamoDB Local for the integration tests (ADR-0011), the same image as `pnpm dynamodb:start`
+    # in services/api. The job runs on the runner, so the tests reach it on localhost:8000.
+    services:
+      dynamodb:
+        image: amazon/dynamodb-local:3.3.2@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86
+        ports:
+          - 8000:8000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +60,14 @@ jobs:
           TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
           # .node-version names only the major version; the exact one goes into every task hash.
           NODE_VERSION: ${{ steps.node.outputs.node-version }}
+
+      - name: Run integration tests against DynamoDB Local
+        run: pnpm exec turbo run test:integration $AFFECTED
+        env:
+          AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+          TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          NODE_VERSION: ${{ steps.node.outputs.node-version }}
+          DYNAMODB_ENDPOINT: http://localhost:8000
 
       - name: Lint root files and check formatting
         run: pnpm exec eslint scripts '*.config.js' && pnpm exec prettier --check .

@@ -27,6 +27,8 @@
 | `activeProjectId` | ID? | project preselected on mobile |
 | `quotas` | object | see [Quotas](#quotas) |
 
+The defaults live in `defaultSettings` in `packages/domain`. The settings item stores only the fields the user has set, plus `schemaVersion` (ADR-0020); readers fill in the rest from the defaults, so a changed default reaches every user who never set that field.
+
 **Daily capacity** is the time available for planned work.
 
 - `defaultMinutes`: 240 by default, set with a slider from 60 to 600 minutes in steps of 15.

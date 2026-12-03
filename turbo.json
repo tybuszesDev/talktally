@@ -11,6 +11,10 @@
     "lint": {},
     "test": {
       "outputs": ["coverage/**"]
+    },
+    "test:integration": {
+      "cache": false,
+      "passThroughEnv": ["DYNAMODB_ENDPOINT"]
     }
   }
 }

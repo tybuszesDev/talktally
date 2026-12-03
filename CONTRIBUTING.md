@@ -13,6 +13,7 @@ Security problems: see [SECURITY.md](SECURITY.md), not public issues.
 - **Node.js 24**, as pinned in `.node-version` (for example with nvm: `nvm install && nvm use`).
 - **pnpm 12.16.1**, pinned in `packageManager`: run `corepack enable` once.
 - **gitleaks** for the pre-commit secret scan: `brew install gitleaks`.
+- For the integration tests of `services/`: **Colima** and the **Docker CLI**: `brew install colima docker`, then `colima start`. They run DynamoDB Local in a container.
 - For the mobile app: **Xcode** with an iOS simulator, and the **Xcode Command Line Tools** (`xcode-select --install`).
 - For infrastructure work only: **Terraform 1.15 or later** from HashiCorp's tap: `brew install hashicorp/tap/terraform` (needs the Command Line Tools).
 - For infrastructure work only: the **AWS CLI 2.32.0 or later** from the [official macOS installer](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html). Sign in with `aws login --profile talktally-admin` and `export AWS_PROFILE=talktally-admin` ([ADR-0026](docs/adr/0026-admin-access-with-iam-user-and-aws-login.md)). The one-time setup is in [infra/terraform/bootstrap/README.md](infra/terraform/bootstrap/README.md).
@@ -35,7 +36,8 @@ pnpm install   # installs dependencies and the git hooks
 | `pnpm format` | Formats all files with Prettier |
 | `pnpm typecheck` | TypeScript in every workspace |
 | `pnpm test` | Unit tests |
-| `pnpm build` | Web build and iOS bundle |
+| `pnpm test:integration` | Integration tests against DynamoDB Local; start it first with `pnpm --filter @talktally/api dynamodb:start` (stop: `dynamodb:stop`) |
+| `pnpm build` | Web build, iOS bundle and Lambda bundles |
 | `pnpm check:architecture` | Import rules from ADR-0001 with dependency-cruiser ([dependency-cruiser.config.js](dependency-cruiser.config.js)) |
 | `pnpm check:unused` | Unused files, exports and dependencies with knip ([knip.config.js](knip.config.js)) |
 | `pnpm invite <email>` | Invites a user to the dev user pool ([Inviting users](#inviting-users)) |
