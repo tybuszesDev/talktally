@@ -1,5 +1,5 @@
-// Placeholder shared by every app until the real domain model arrives (F-30).
-// Web and mobile import it to prove that workspace packages resolve in Vite and Metro.
+// The product name, shared by every app. Web and mobile import it, which also proves that
+// workspace packages resolve in Vite and Metro.
 
 export const productName = 'TalkTally';
 

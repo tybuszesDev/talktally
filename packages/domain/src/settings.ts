@@ -1,7 +1,13 @@
 // User settings (docs/DOMAIN.md, "User settings"). Every client and the backend read the same
 // defaults from here, so a user who never changed a setting sees the same value everywhere.
 
+import { z } from 'zod';
+
+import { idSchema, isUnique } from './primitives';
+
 export const weekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
+
+export const weekdaySchema = z.enum(weekdays);
 
 export type Weekday = (typeof weekdays)[number];
 
@@ -71,3 +77,28 @@ export function settingsWithDefaults(overrides: SettingsOverrides): UserSettings
     ? settings
     : { ...settings, activeProjectId: overrides.activeProjectId };
 }
+
+/** Minutes of planned work for a day: a slider from 0 to 600 in steps of 15. */
+const minutesSchema = z.int().min(0).max(600).multipleOf(15);
+
+/**
+ * The complete settings of a user, as `settingsWithDefaults` returns them. The time zone and the
+ * language are checked by shape only: the API checks them against the values Transcribe and the
+ * clients support.
+ */
+export const userSettingsSchema = z.object({
+  timeZone: z.string().regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/, 'Expected an IANA time zone'),
+  dictationLanguage: z.string().regex(/^[a-z]{2,3}-[A-Z]{2}$/, 'Expected a code such as pl-PL'),
+  autoApplyThreshold: z.number().min(0).max(1),
+  dailyCapacity: z.object({
+    /** The slider starts at 60 minutes; only a weekday override can be a day off (0). */
+    defaultMinutes: minutesSchema.min(60),
+    weekdayOverrides: z
+      .array(z.object({ weekday: weekdaySchema, minutes: minutesSchema }))
+      .refine(
+        (overrides) => isUnique(overrides.map(({ weekday }) => weekday)),
+        'At most one override per weekday',
+      ),
+  }),
+  activeProjectId: idSchema.exactOptional(),
+}) satisfies z.ZodType<UserSettings>;
