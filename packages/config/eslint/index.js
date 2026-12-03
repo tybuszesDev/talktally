@@ -1,4 +1,5 @@
-// Shared ESLint flat config presets (ADR-0017). Each workspace has an eslint.config.js like:
+// Shared ESLint flat config presets (ADR-0017). Each workspace has an eslint.config.js (in
+// apps/mobile eslint.config.mjs, because its package.json has no "type": "module") like:
 //   import { web } from '@talktally/config/eslint';
 //   export default web({ tsconfigRootDir: import.meta.dirname });
 // ESLint looks up the config from each file's directory, so running ESLint from the repository

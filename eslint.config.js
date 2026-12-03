@@ -1,5 +1,5 @@
 // Lints the files in the repository root only (scripts and config files).
-// Each workspace has its own eslint.config.js.
+// Each workspace has its own eslint.config.js (eslint.config.mjs in apps/mobile).
 import { node } from '@talktally/config/eslint';
 
 export default [
