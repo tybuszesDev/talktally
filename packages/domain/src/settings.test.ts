@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { defaultSettings, settingsWithDefaults, weekdays } from './settings';
+import { defaultSettings, settingsWithDefaults, userSettingsSchema, weekdays } from './settings';
+import { ids, issuePaths } from './test-support';
 
 describe('defaultSettings', () => {
   it('match the defaults in DOMAIN', () => {
@@ -74,5 +75,65 @@ describe('settingsWithDefaults', () => {
 
   it('keeps a threshold of 0, which is a value and not a missing one', () => {
     expect(settingsWithDefaults({ autoApplyThreshold: 0 }).autoApplyThreshold).toBe(0);
+  });
+});
+
+describe('userSettingsSchema', () => {
+  const settings = {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    dictationLanguage: 'en-GB',
+    autoApplyThreshold: 0.9,
+    dailyCapacity: { defaultMinutes: 300, weekdayOverrides: [{ weekday: 'SAT', minutes: 0 }] },
+    activeProjectId: ids.a,
+  };
+
+  it('accepts the defaults and complete settings', () => {
+    expect(userSettingsSchema.parse(defaultSettings)).toEqual(defaultSettings);
+    expect(userSettingsSchema.parse(settings)).toEqual(settings);
+  });
+
+  it.each([
+    [{ ...settings, timeZone: 'Warsaw time' }, 'timeZone'],
+    [{ ...settings, dictationLanguage: 'polish' }, 'dictationLanguage'],
+    [{ ...settings, autoApplyThreshold: 1.5 }, 'autoApplyThreshold'],
+    [
+      { ...settings, dailyCapacity: { defaultMinutes: 45, weekdayOverrides: [] } },
+      'dailyCapacity.defaultMinutes',
+    ],
+    [
+      { ...settings, dailyCapacity: { defaultMinutes: 615, weekdayOverrides: [] } },
+      'dailyCapacity.defaultMinutes',
+    ],
+    [
+      { ...settings, dailyCapacity: { defaultMinutes: 250, weekdayOverrides: [] } },
+      'dailyCapacity.defaultMinutes',
+    ],
+    [
+      {
+        ...settings,
+        dailyCapacity: {
+          defaultMinutes: 240,
+          weekdayOverrides: [
+            { weekday: 'SAT', minutes: 60 },
+            { weekday: 'SAT', minutes: 90 },
+          ],
+        },
+      },
+      'dailyCapacity.weekdayOverrides',
+    ],
+    [
+      {
+        ...settings,
+        dailyCapacity: {
+          defaultMinutes: 240,
+          weekdayOverrides: [{ weekday: 'SUNDAY', minutes: 0 }],
+        },
+      },
+      'dailyCapacity.weekdayOverrides.0.weekday',
+    ],
+    [{ ...settings, activeProjectId: 'project-1' }, 'activeProjectId'],
+    [{ ...settings, activeProjectId: undefined }, 'activeProjectId'],
+  ])('rejects %j at %s', (value, path) => {
+    expect(issuePaths(userSettingsSchema.safeParse(value))).toEqual([path]);
   });
 });

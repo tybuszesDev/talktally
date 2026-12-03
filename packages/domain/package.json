@@ -8,11 +8,17 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --coverage",
     "lint": "eslint ."
+  },
+  "dependencies": {
+    "big.js": "^7.0.1",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@talktally/config": "workspace:*",
+    "@types/big.js": "^7.0.0",
+    "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

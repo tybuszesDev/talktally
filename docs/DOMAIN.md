@@ -8,12 +8,15 @@
 - **IDs** are ULIDs: unique, URL-safe and sortable by creation time.
 - **Timestamps** are UTC ISO 8601 strings (`2026-11-05T18:42:00Z`).
 - **Calendar dates** (plan dates, "when it happened") are local dates `YYYY-MM-DD` in the user's time zone (default `Europe/Warsaw`).
-- **Quantities** are exact decimals. DynamoDB stores numbers as exact decimals; the repository reads them without converting to JavaScript floats, and `packages/domain` calculates with a decimal library.
+- **Quantities** are exact decimals. DynamoDB stores numbers as exact decimals; the repository reads them without converting to JavaScript floats, and `packages/domain` calculates with [big.js](https://mikemcl.github.io/big.js/). In code a quantity is a decimal string in canonical form (`3.5`, never `3.50`, `+3.5` or `3.5e0`), so equal quantities are equal strings; it has at most 38 significant digits, the precision of a DynamoDB number.
 - **Units** come from a fixed list in `packages/domain`: `piece`, `bag`, `pack`, `tube`, `roll`, `m`, `m2`, `m3`, `l`, `kg`, `hour`. Each unit has Polish and English aliases for extraction ("worek" → `bag`, "metr kwadratowy" / "m²" → `m2`, "kartusz" → `tube`). There is no conversion between units in the MVP; a mismatch becomes a clarification.
 - **No hard deletes** in normal use: projects are archived, work items are cancelled. Hard deletion happens only for entry deletion and account deletion.
-- **Optimistic locking:** mutable items carry `version`; every update has a condition on it.
+- **Optimistic locking:** mutable items (projects, work items, resources, metrics, entries, plan items and routines) carry `createdAt`, `updatedAt` and `version`; every update has a condition on `version`.
+- **Ownership:** items below a project also store `projectId` and `ownerId` (see the notes under [DynamoDB key design](#dynamodb-key-design)).
 
 ## Entities
+
+Each entity has a Zod schema in `packages/domain`, which also checks the rules listed here.
 
 ### User settings
 
@@ -27,12 +30,12 @@
 | `activeProjectId` | ID? | project preselected on mobile |
 | `quotas` | object | see [Quotas](#quotas) |
 
-The defaults live in `defaultSettings` in `packages/domain`. The settings item stores only the fields the user has set, plus `schemaVersion` (ADR-0020); readers fill in the rest from the defaults, so a changed default reaches every user who never set that field.
+The defaults live in `defaultSettings` in `packages/domain`; `userSettingsSchema` checks complete settings (the time zone and language by shape only). The settings item stores only the fields the user has set, plus `schemaVersion` (ADR-0020); readers fill in the rest from the defaults, so a changed default reaches every user who never set that field.
 
 **Daily capacity** is the time available for planned work.
 
 - `defaultMinutes`: 240 by default, set with a slider from 60 to 600 minutes in steps of 15.
-- `weekdayOverrides`: a map from weekday (`MON` … `SUN`) to minutes. Always empty in the MVP; the UI for it comes after the MVP.
+- `weekdayOverrides`: a map from weekday (`MON` … `SUN`) to minutes, stored as a list of `{ weekday, minutes }` with at most one entry per weekday; minutes from 0 (a day off) to 600 in steps of 15. Always empty in the MVP; the UI for it comes after the MVP.
 - All code reads capacity only through one domain function, `capacityFor(settings, date)`, which returns the override for that weekday or the default. Adding per-weekday capacity later therefore changes only the settings UI, not the API, the storage or the allocation logic.
 
 ### Project
@@ -42,11 +45,11 @@ The defaults live in `defaultSettings` in `packages/domain`. The settings item s
 | `id`, `ownerId` | ID | |
 | `name` | string | |
 | `status` | `ACTIVE` \| `ARCHIVED` | |
-| `engagementPercent` | int | share of the daily capacity, 0–100; active projects sum to 100 |
+| `engagementPercent` | int | share of the daily capacity, 0–100; active projects sum to 100; archived projects have 0 |
 | `templateId`, `templateVersion` | string, int | snapshot of the template used |
 | `modules` | list | enabled modules: `workItems`, `resources`, `metrics`, `routines` |
-| `attributeDefinitions` | list | custom fields from the template |
-| `vocabulary` | list | extraction hints and Transcribe terms, copied from the template |
+| `attributeDefinitions` | list | custom fields from the template: `key`, `label`, `required` and a type `TEXT`, `NUMBER`, `DATE` or `SELECT` (with its options); stored values are strings |
+| `vocabulary` | list | `{ term, synonyms }`: extraction hints and Transcribe terms, copied from the template |
 | `createdAt`, `updatedAt`, `version` | | |
 
 ### Work item
@@ -58,10 +61,10 @@ The defaults live in `defaultSettings` in `packages/domain`. The settings item s
 | `title`, `notes` | string | |
 | `status` | `OPEN` \| `DONE` \| `CANCELLED` | |
 | `dueOn` | date? | |
-| `resourceId`, `quantity` | ID?, decimal? | for purchases: what and how much to buy |
+| `resourceId`, `quantity` | ID?, decimal? | only for purchases: what and how much (more than 0) to buy |
 | `attributes` | map | validated against `attributeDefinitions` |
 | `origin` | `USER` \| `AI` | with `entryId` when created from a dictation |
-| `completedAt` | timestamp? | |
+| `completedAt` | timestamp? | set exactly while the status is `DONE` |
 
 ### Resource and movement
 
@@ -77,9 +80,9 @@ The defaults live in `defaultSettings` in `packages/domain`. The settings item s
 |---|---|---|
 | `id`, `resourceId` | ID | |
 | `type` | `CONSUME` \| `RESTOCK` \| `ADJUST` | |
-| `delta`, `quantityAfter` | decimal | |
+| `delta`, `quantityAfter` | decimal | `delta` is negative for `CONSUME`, positive for `RESTOCK` and not zero for `ADJUST` |
 | `occurredOn` | date | |
-| `entryId`, `operationId` | ID? | link to the change that caused it |
+| `entryId`, `operationId` | ID? | link to the change that caused it; an operation always comes with its entry |
 
 ### Metric and metric entry
 
@@ -88,7 +91,7 @@ The defaults live in `defaultSettings` in `packages/domain`. The settings item s
 | `id`, `projectId` | ID | |
 | `name`, `aliases`, `unit` | | for example "Tiles laid", `m2` |
 | `aggregation` | `SUM` \| `LATEST` | sum of progress, or the latest reading |
-| `target` | decimal? | for example 40 m² |
+| `target` | decimal? | more than 0, for example 40 m² |
 | `value` | decimal | cached aggregated value |
 
 | Metric entry field | Type | Notes |
@@ -107,23 +110,23 @@ An entry is one dictation or text note. Its change set is stored **inside the en
 | `source` | `VOICE` \| `TEXT` | |
 | `status` | `UPLOADING` \| `TRANSCRIBING` \| `EXTRACTING` \| `NEEDS_REVIEW` \| `APPLIED` \| `FAILED` | |
 | `occurredOn` | date | the day the entry describes; default today |
-| `audio` | object? | S3 key, duration, `AVAILABLE` \| `ARCHIVED` |
+| `audio` | object? | voice entries only: S3 key, duration in seconds (once known), `AVAILABLE` \| `ARCHIVED` |
 | `transcript` | string? | |
-| `failure` | object? | step and reason |
+| `failure` | object? | only while `FAILED`: the step that failed (`UPLOADING`, `TRANSCRIBING` or `EXTRACTING`) and a reason code, never user content |
 | `changeSet` | object? | see below |
 
 | Change set field | Type | Notes |
 |---|---|---|
 | `operations` | list | see below |
-| `model` | object | model ID, prompt version, tokens, latency, estimated cost (ADR-0015) |
+| `model` | object | model ID, prompt version, input and output tokens, latency in milliseconds, estimated cost in USD as a decimal (ADR-0015) |
 | `createdAt` | timestamp | |
 
 | Operation field | Type | Notes |
 |---|---|---|
 | `id` | ID | |
-| `type` | string | `task.complete`, `resource.consume`, `plan.add`, ... (ADR-0008) |
+| `type` | string | `<entity>.<action>`: `task.complete`, `resource.consume`, `plan.add`, ... (ADR-0008) |
 | `payload` | object | validated by the Zod schema of its type |
-| `confidence`, `evidence` | decimal, string | |
+| `confidence`, `evidence` | number, string | confidence from 0 to 1 |
 | `clarification` | object? | question and suggested answers |
 | `state` | `PENDING` \| `AUTO_APPLIED` \| `CONFIRMED` \| `EDITED` \| `REJECTED` \| `UNDONE` | |
 | `inverse` | object? | stored when applied, used by undo |
@@ -142,13 +145,13 @@ The plan belongs to the **user**, not to a project: one plan per day across all 
 | `id`, `ownerId` | ID | |
 | `date` | date | |
 | `title` | string | |
-| `projectId`, `workItemId` | ID? | link to a project and optionally a work item |
+| `projectId`, `workItemId` | ID? | link to a project and optionally a work item (only with the project) |
 | `position` | string | fractional index for ordering without rewriting other items |
 | `estimateMinutes` | int? | expected duration; suggested by AI, editable |
 | `source` | `MANUAL` \| `ROUTINE` \| `AI` \| `VOICE` | |
-| `status` | `SUGGESTED` \| `PLANNED` \| `DONE` \| `SKIPPED` | `SUGGESTED` items wait for acceptance |
-| `suggestionReason` | string? | why the AI suggested it |
-| `routineId` | ID? | |
+| `status` | `SUGGESTED` \| `PLANNED` \| `DONE` \| `SKIPPED` | `SUGGESTED` items wait for acceptance; only `AI` items are suggested |
+| `suggestionReason` | string? | `AI` items only: why the AI suggested it |
+| `routineId` | ID? | set exactly for `ROUTINE` items, which also name the project |
 
 Completing a plan item that links a work item also completes the work item, in one transaction.
 
@@ -158,7 +161,7 @@ Completing a plan item that links a work item also completes the work item, in o
 |---|---|---|
 | `id`, `projectId` | ID | |
 | `title` | string | |
-| `schedule` | object | `DAILY`, `WEEKDAYS`, or `WEEKLY` with a list of weekdays |
+| `schedule` | object | `{ type: DAILY }`, `{ type: WEEKDAYS }` (Monday to Friday), or `{ type: WEEKLY, weekdays }` with at least one weekday |
 | `active` | boolean | |
 
 Routine plan items are created for a date the first time that date's plan is read or generated. Creation is idempotent per routine and date.
@@ -195,7 +198,7 @@ The top of the plan shows one quiet line per project: planned minutes against th
 
 ### Usage
 
-Per user per day: dictation seconds, entries, AI calls. Used for quota checks; expires after 90 days.
+Per user per day: dictation seconds, entries, AI calls. Used for quota checks; expires after 90 days. Quotas are stored in seconds and calls.
 
 ### Template
 

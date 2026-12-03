@@ -13,11 +13,13 @@ catalog:
   '@types/react': ~19.3.0
   '@types/react-dom': ~19.3.0
   typescript: ~6.0.3
-  vitest: ^5.1.0
+  vitest: ^5.1.2
   eslint: ^10.13.0
   prettier: ^3.9.0
   graphql: ^17.1.0
   zod: ^4.6.7
+  # Must resolve to the same version as vitest (it checks at startup).
+  '@vitest/coverage-v8': ^5.1.2
 
 # Supply-chain protection (ADR-0017): install only versions published at least 3 days ago.
 minimumReleaseAge: 4320
