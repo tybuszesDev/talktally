@@ -23,7 +23,7 @@ Instructions for Claude Code in this repository. Work status lives on the [proje
 |---|---|
 | `apps/web` | Vite + React SPA (`@talktally/web`) |
 | `apps/mobile` | Expo SDK 58 app, development build (`@talktally/mobile`); `ios/` is generated and gitignored |
-| `apps/capture` | Planned (F-27, ADR-0033): interim web capture app (`@talktally/capture`) in the mobile role until the iOS app is on TestFlight |
+| `apps/capture` | Interim web capture app (`@talktally/capture`, ADR-0033) in the mobile role until the iOS app is on TestFlight; Vite + React without a router, on `capture.dev.talktally.tybu.me` |
 | `packages/config` | Shared tsconfig, ESLint, Prettier and Vitest presets |
 | `packages/client` | Shared client of the apps (`@talktally/client`): Amplify sign-in, GraphQL operations with codegen, TanStack Query hooks; MSW mocks of Cognito and AppSync in `src/mocks` |
 | `packages/design-tokens` | Design tokens from DESIGN.md and the Tailwind theme (`theme.css`) |
@@ -55,6 +55,7 @@ pnpm --filter @talktally/web config:dev # write public/config.json from Terrafor
 pnpm --filter @talktally/web dev:mock   # against the MSW mocks: owner@, invited@ or totp@example.com
 pnpm --filter @talktally/web test:e2e   # Playwright + axe against the MSW mocks (runs in PR CI)
 pnpm --filter @talktally/web test:smoke # Playwright + axe against dev.talktally.tybu.me (BASE_URL for another)
+pnpm --filter @talktally/capture dev:mock # capture app on http://localhost:5175 against the MSW mocks; dev, config:dev, test:e2e and test:smoke as for web
 pnpm --filter @talktally/mobile ios        # build and run on the iPhone 17 simulator
 pnpm --filter @talktally/mobile ios:small  # iPhone 16e; ios:large = iPhone 17 Pro Max
 pnpm --filter @talktally/mobile ios:clean  # regenerate apps/mobile/ios

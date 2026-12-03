@@ -43,6 +43,8 @@ The module has its own tests (`terraform test` with a mocked provider) and lock 
 
 **Invitation.** The invitation email links to `https://dev.talktally.tybu.me/sign-in`.
 
+**Second site (F-27).** The capture app ([ADR-0033](0033-interim-web-capture-app.md)) is a second instance of the module on `capture.dev.talktally.tybu.me`, with `microphone=(self)`. The build, deploy and smoke-test jobs above run as a matrix over `web` and `capture` (for example "Deploy capture to dev" and "Smoke test capture on dev"). "Apply dev" passes one Terraform output, `sites`, with the bucket, the distribution, the URL and the `config.json` of each app, instead of separate web outputs. Pushes to `main` that change `apps/capture/` also run the workflow. The deploy job uploads `*.webmanifest` files with `Content-Type: application/manifest+json`, the type of the manifest specification ([MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest)). `apps/capture/e2e` has the same two Playwright configurations as the web app.
+
 ## Consequences
 
 - A merge that changes the web app, a package it uses, a dependency or the infrastructure reaches `dev.talktally.tybu.me` without a manual step, and the smoke tests show within minutes whether the deployed app works.

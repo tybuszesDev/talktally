@@ -140,7 +140,8 @@ function accessTokenClaims(request: Request): { sub?: string } | null {
   return JSON.parse(json) as { sub?: string };
 }
 
-function mockMe(sub: string): MeQuery['me'] {
+/** What the mocked `me` query returns for the user `sub`. */
+export function mockMe(sub: string): MeQuery['me'] {
   return {
     id: sub,
     minimumClientVersion: '0.0.0',

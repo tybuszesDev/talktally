@@ -225,15 +225,15 @@ run "app_clients_are_public_and_use_srp_only" {
   command = plan
 
   assert {
-    condition     = keys(aws_cognito_user_pool_client.app) == ["mobile", "web"]
-    error_message = "There must be exactly two app clients: web and mobile."
+    condition     = keys(aws_cognito_user_pool_client.app) == ["capture", "mobile", "web"]
+    error_message = "There must be exactly three app clients: web, capture and mobile."
   }
 
   assert {
     condition = alltrue([
       for key, client in aws_cognito_user_pool_client.app : client.name == "talktally-dev-${key}"
     ])
-    error_message = "App clients must be named talktally-dev-web and talktally-dev-mobile."
+    error_message = "App clients must be named talktally-dev-<app>."
   }
 
   assert {
@@ -290,6 +290,12 @@ run "app_client_token_lifetimes" {
   assert {
     condition     = aws_cognito_user_pool_client.app["web"].refresh_token_validity == 30
     error_message = "Web refresh tokens must be valid for 30 days."
+  }
+
+  # The capture app keeps its tokens in browser storage, like the web app (ADR-0033).
+  assert {
+    condition     = aws_cognito_user_pool_client.app["capture"].refresh_token_validity == 30
+    error_message = "Capture refresh tokens must be valid for 30 days."
   }
 
   assert {
@@ -620,7 +626,7 @@ run "graphql_api_roles_have_the_boundary_and_least_privilege" {
   }
 }
 
-run "outputs_configure_the_web_app" {
+run "outputs_configure_the_apps" {
   command = apply
 
   assert {
@@ -632,14 +638,47 @@ run "outputs_configure_the_web_app" {
     }
     error_message = "web_app_config must hold the region, the pool, the web client and the GraphQL URL."
   }
+
+  assert {
+    condition = output.capture_app_config == {
+      region           = "eu-central-1"
+      userPoolId       = aws_cognito_user_pool.users.id
+      userPoolClientId = aws_cognito_user_pool_client.app["capture"].id
+      graphqlUrl       = "https://example.appsync-api.eu-central-1.amazonaws.com/graphql"
+    }
+    error_message = "capture_app_config must hold the region, the pool, the capture client and the GraphQL URL."
+  }
+
+  # The deploy jobs write each app's config.json from this output.
+  assert {
+    condition = (
+      keys(output.sites) == ["capture", "web"]
+      && output.sites["web"].config == output.web_app_config
+      && output.sites["capture"].config == output.capture_app_config
+      && output.sites["web"].bucket == module.web.bucket_name
+      && output.sites["capture"].distribution_id == module.capture.distribution_id
+    )
+    error_message = "sites must hold the deploy targets and the configuration of the web and capture apps."
+  }
 }
 
-run "web_app_is_hosted_on_the_dev_subdomain" {
+run "apps_are_hosted_on_dev_subdomains" {
   command = apply
 
   assert {
-    condition     = output.web_url == "https://dev.talktally.tybu.me"
+    condition     = output.sites["web"].url == "https://dev.talktally.tybu.me"
     error_message = "The web app must be served on dev.talktally.tybu.me."
+  }
+
+  assert {
+    condition     = output.sites["capture"].url == "https://capture.dev.talktally.tybu.me"
+    error_message = "The capture app must be served on capture.dev.talktally.tybu.me."
+  }
+
+  # Both apps call the same API with the same client package.
+  assert {
+    condition     = module.capture.content_security_policy == module.web.content_security_policy
+    error_message = "The capture app must have the web app's Content Security Policy."
   }
 
   # The Content Security Policy lets the app reach only Cognito and AppSync.

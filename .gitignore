@@ -38,9 +38,10 @@ android/
 # Claude Code local settings
 .claude/settings.local.json
 
-# Local configuration of the web app, written by `pnpm --filter @talktally/web config:dev`
+# Local configuration of the web and capture apps, written by their `config:dev` scripts
 apps/web/public/config.json*
+apps/capture/public/config.json*
 
-# Playwright output (apps/web/e2e)
+# Playwright output (apps/*/e2e)
 test-results/
 playwright-report/

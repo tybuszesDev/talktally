@@ -1,0 +1,9 @@
+@import 'tailwindcss';
+@import '@talktally/design-tokens/theme.css';
+@import '@fontsource-variable/inter';
+
+@layer base {
+  body {
+    @apply bg-background text-text font-sans antialiased;
+  }
+}

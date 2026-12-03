@@ -16,18 +16,20 @@
 # Pushes to main: a fresh plan of dev, applied with the deploy role in the dev environment.
 # prod gets its plan and its approved apply in F-65.
 #
-# After every apply on main, the web app is deployed to dev and smoke-tested (ADR-0037): a job
-# without AWS credentials builds it, "Deploy web to dev" uploads the build and config.json (from
-# the Terraform outputs) with the deploy role, and "Smoke test dev" runs Playwright against
-# https://dev.talktally.tybu.me, again without AWS credentials.
+# After every apply on main, the web app and the capture app are deployed to dev and smoke-tested
+# (ADR-0033, ADR-0037), one matrix leg per app: a job without AWS credentials builds each app,
+# "Deploy <app> to dev" uploads the build and config.json (from the Terraform output `sites`)
+# with the deploy role, and "Smoke test <app> on dev" runs the app's Playwright smoke tests
+# against its address, again without AWS credentials.
 name: Terraform
 
 on:
   pull_request:
   push:
     branches: [main]
-    # Keep in sync with the pattern of the job "Detect Terraform changes". apps/web/ is the
-    # exception: it only redeploys the web app and never changes the plan of a pull request.
+    # Keep in sync with the pattern of the job "Detect Terraform changes". apps/web/ and
+    # apps/capture/ are the exception: they only redeploy the apps and never change the plan of a
+    # pull request.
     paths:
       - 'infra/terraform/**'
       - '.github/workflows/terraform.yml'
@@ -35,6 +37,7 @@ on:
       - 'packages/**'
       - 'pnpm-lock.yaml'
       - 'apps/web/**'
+      - 'apps/capture/**'
 
 # Each job asks for what it needs.
 permissions: {}
@@ -184,13 +187,18 @@ jobs:
           retention-days: 1
 
   # Like the Lambda bundles: dependency code runs only in a job without AWS credentials.
-  web-build:
-    name: Build web app
+  app-build:
+    name: Build ${{ matrix.app }} app
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
+    strategy:
+      # One app's failure must not stop the other app's deploy.
+      fail-fast: false
+      matrix:
+        app: [web, capture]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -206,12 +214,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # One build for every environment: config.json is added by the deploy job.
-      - run: pnpm --filter @talktally/web build
+      - run: pnpm --filter "@talktally/$APP" build
+        env:
+          APP: ${{ matrix.app }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: web-app
-          path: apps/web/dist
+          name: app-${{ matrix.app }}
+          path: apps/${{ matrix.app }}/dist
           if-no-files-found: error
           retention-days: 1
 
@@ -405,13 +415,10 @@ jobs:
     defaults:
       run:
         working-directory: infra/terraform/envs/dev
-    # Targets of the web deploy. None of them is secret, and none holds the account ID, which
-    # GitHub masks (a masked value would drop the output).
+    # Targets of the app deploys, as one JSON object by app. None of them is secret, and none
+    # holds the account ID, which GitHub masks (a masked value would drop the output).
     outputs:
-      web-bucket: ${{ steps.web.outputs.bucket }}
-      web-distribution-id: ${{ steps.web.outputs.distribution-id }}
-      web-url: ${{ steps.web.outputs.url }}
-      web-app-config: ${{ steps.web.outputs.config }}
+      sites: ${{ steps.sites.outputs.sites }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -443,46 +450,52 @@ jobs:
       - name: Apply
         run: terraform apply -lock-timeout=5m dev.tfplan
 
-      - name: Read the targets of the web deploy
-        id: web
-        run: |
-          {
-            echo "bucket=$(terraform output -raw web_bucket)"
-            echo "distribution-id=$(terraform output -raw web_distribution_id)"
-            echo "url=$(terraform output -raw web_url)"
-            echo "config=$(terraform output -json web_app_config | jq -c .)"
-          } >> "$GITHUB_OUTPUT"
+      - name: Read the targets of the app deploys
+        id: sites
+        run: echo "sites=$(terraform output -json sites | jq -c .)" >> "$GITHUB_OUTPUT"
 
-  # Uploads the build after every apply, so the files always match the infrastructure. Hashed
+  # Uploads each build after every apply, so the files always match the infrastructure. Hashed
   # assets go first and are never deleted: a tab opened before the deploy can still load its
-  # chunks. index.html and config.json follow, revalidated on every load.
-  deploy-web:
-    name: Deploy web to dev
-    needs: [apply, web-build]
-    if: ${{ !cancelled() && needs.apply.result == 'success' && needs.web-build.result == 'success' }}
+  # chunks. index.html, config.json and the other files follow, revalidated on every load.
+  #
+  # The result of a matrix job in `needs` sums up all its legs: one failed build would skip both
+  # deploys. So only the apply is checked here; a leg whose build failed has no artifact and fails
+  # on its own, while the other app still deploys.
+  deploy:
+    name: Deploy ${{ matrix.app }} to dev
+    needs: [apply, app-build]
+    if: ${{ !cancelled() && needs.apply.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: dev
     permissions:
       id-token: write # OIDC token for AWS STS.
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [web, capture]
     env:
-      BUCKET: ${{ needs.apply.outputs.web-bucket }}
-      DISTRIBUTION_ID: ${{ needs.apply.outputs.web-distribution-id }}
-      WEB_APP_CONFIG: ${{ needs.apply.outputs.web-app-config }}
+      APP: ${{ matrix.app }}
+      SITES: ${{ needs.apply.outputs.sites }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: web-app
-          path: ${{ runner.temp }}/web
+          name: app-${{ matrix.app }}
+          path: ${{ runner.temp }}/app
 
-      # An output that GitHub dropped arrives empty.
+      # An output that GitHub dropped arrives empty, and an app missing from `sites` gives null.
       - name: Write config.json
         run: |
-          if [ -z "$BUCKET" ] || [ -z "$DISTRIBUTION_ID" ] || [ -z "$WEB_APP_CONFIG" ]; then
-            echo "::error::The job \"Apply dev\" did not pass the targets of the web deploy."
+          site="$(jq -c --arg app "$APP" '.[$app] // empty' <<<"${SITES:-null}" 2>/dev/null || true)"
+          if [ -z "$site" ]; then
+            echo "::error::The job \"Apply dev\" did not pass the deploy targets of $APP."
             exit 1
           fi
-          jq . <<<"$WEB_APP_CONFIG" > "$RUNNER_TEMP/web/config.json"
+          jq '.config' <<<"$site" > "$RUNNER_TEMP/app/config.json"
+          {
+            echo "BUCKET=$(jq -r '.bucket' <<<"$site")"
+            echo "DISTRIBUTION_ID=$(jq -r '.distribution_id' <<<"$site")"
+          } >> "$GITHUB_ENV"
 
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
@@ -490,12 +503,17 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
 
+      # The CLI guesses each file's Content-Type from its extension; the web app manifest gets
+      # the type of its specification (MDN, "Web application manifest"), whatever the guess.
       - name: Upload the build
         run: |
-          aws s3 sync "$RUNNER_TEMP/web/assets" "s3://$BUCKET/assets" --no-progress \
+          aws s3 sync "$RUNNER_TEMP/app/assets" "s3://$BUCKET/assets" --no-progress \
             --cache-control 'public, max-age=31536000, immutable'
-          aws s3 sync "$RUNNER_TEMP/web" "s3://$BUCKET" --no-progress --exclude 'assets/*' \
-            --cache-control 'no-cache'
+          aws s3 sync "$RUNNER_TEMP/app" "s3://$BUCKET" --no-progress \
+            --exclude 'assets/*' --exclude '*.webmanifest' --cache-control 'no-cache'
+          aws s3 sync "$RUNNER_TEMP/app" "s3://$BUCKET" --no-progress \
+            --exclude '*' --include '*.webmanifest' --cache-control 'no-cache' \
+            --content-type 'application/manifest+json'
 
       # One wildcard path. The first 1,000 invalidation paths each month have no charge.
       - name: Invalidate the CloudFront cache
@@ -504,14 +522,24 @@ jobs:
             --paths '/*' --query Invalidation.Id --output text)"
           aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION_ID" --id "$id"
 
+  # Runs after all deploy legs, whatever their result (see the job "deploy"), so a failed deploy of
+  # one app does not skip the other app's smoke test. Each leg tests what its host serves; after a
+  # failed deploy that is the previous build, and the failed deploy already marks the run.
   smoke:
-    name: Smoke test dev
-    needs: [apply, deploy-web]
-    if: ${{ !cancelled() && needs.deploy-web.result == 'success' }}
+    name: Smoke test ${{ matrix.app }} on dev
+    needs: [apply, deploy]
+    if: ${{ !cancelled() && needs.apply.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [web, capture]
+    env:
+      APP: ${{ matrix.app }}
+      SITES: ${{ needs.apply.outputs.sites }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -527,19 +555,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Install the Playwright browser
-        run: pnpm --filter @talktally/web exec playwright install --with-deps --only-shell chromium
+        run: pnpm --filter "@talktally/$APP" exec playwright install --with-deps --only-shell chromium
 
       - name: Run the smoke tests
-        run: pnpm --filter @talktally/web test:smoke
-        env:
-          BASE_URL: ${{ needs.apply.outputs.web-url }}
+        run: |
+          BASE_URL="$(jq -r --arg app "$APP" '.[$app].url' <<<"$SITES")"
+          export BASE_URL
+          pnpm --filter "@talktally/$APP" test:smoke
 
       # Screenshots and traces of the signed-out app only; they hold no user data.
       - name: Keep the Playwright traces of failed tests
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: smoke-traces
-          path: apps/web/e2e/test-results
+          name: smoke-traces-${{ matrix.app }}
+          path: apps/${{ matrix.app }}/e2e/test-results
           if-no-files-found: ignore
           retention-days: 7

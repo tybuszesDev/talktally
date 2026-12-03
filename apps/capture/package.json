@@ -1,0 +1,48 @@
+{
+  "name": "@talktally/capture",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5175",
+    "dev:mock": "vite --mode mock --port 5175",
+    "config:dev": "mkdir -p public && terraform -chdir=../../infra/terraform/envs/dev output -json capture_app_config > public/config.json.tmp && mv public/config.json.tmp public/config.json",
+    "icons": "node scripts/render-icons.mjs",
+    "build": "vite build",
+    "preview": "vite preview --port 5175",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
+    "test": "vitest run --coverage",
+    "test:e2e": "playwright test -c e2e/mock.config.ts",
+    "test:smoke": "playwright test -c e2e/deployed.config.ts",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "catalog:",
+    "@talktally/client": "workspace:*",
+    "@talktally/design-tokens": "workspace:*",
+    "@talktally/domain": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "catalog:",
+    "@playwright/test": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@talktally/config": "workspace:*",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/node": "^24.19.4",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "msw": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

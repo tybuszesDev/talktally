@@ -1,4 +1,5 @@
-# Sign-in for the web and mobile apps (ADR-0004, settings from ADR-0032).
+# Sign-in for the web, capture and mobile apps (ADR-0004, settings from ADR-0032,
+# the capture client from ADR-0033).
 # Essentials tier: free up to 10,000 monthly active users.
 
 locals {
@@ -92,6 +93,10 @@ locals {
   app_clients = {
     # Also used by the desktop app later.
     web = { refresh_token_days = 30 }
+    # The interim capture web app (ADR-0033): the settings of web, because its
+    # tokens also live in browser storage. Its own client ID shows which app
+    # made a call, and it can be removed without touching the others.
+    capture = { refresh_token_days = 30 }
     # Tokens are kept in secure storage on the phone.
     mobile = { refresh_token_days = 90 }
   }
