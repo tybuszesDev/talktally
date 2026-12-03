@@ -3,6 +3,13 @@
 import { Amplify } from 'aws-amplify';
 import { z } from 'zod';
 
+// The web and capture apps run under a Content Security Policy without 'unsafe-eval' (ADR-0037).
+// Zod 4 otherwise compiles parsers with `new Function`, and even its probe for that shows up as a
+// CSP violation (#137). The setting is global and takes effect before the first parse, because
+// every app loads this module before it parses anything.
+// https://github.com/colinhacks/zod/blob/v4.6.7/packages/docs/content/compile.mdx
+z.config({ jitless: true });
+
 export const clientConfigSchema = z.object({
   region: z.string().min(1),
   userPoolId: z.string().min(1),
