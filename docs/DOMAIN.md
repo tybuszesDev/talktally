@@ -292,6 +292,8 @@ DynamoDB Streams → EventBridge Pipes → event bus → rule → AppSync publis
 
 The shape of the API, not the final schema. Pagination uses `first` / `after` cursors. `Operation.payload` is `AWSJSON`; clients validate it with the same Zod schemas as the server (`packages/domain`), which avoids a large GraphQL union of payload types.
 
+The implemented part lives in [packages/graphql-schema/schema.graphql](../packages/graphql-schema/schema.graphql) and replaces the draft for those types. So far: `Query.me` with `Me` (`id`, `minimumClientVersion`, `settings`) and the [user settings](#user-settings) except `quotas`. GraphQL has no map type, so `weekdayOverrides` is a list of `{ weekday, minutes }`.
+
 ```graphql
 type Query {
   me: Me!

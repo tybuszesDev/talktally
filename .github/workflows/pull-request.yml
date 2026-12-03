@@ -1,11 +1,13 @@
-# Checks of the pull request itself: the title becomes the squash commit on main, and the
-# description must meet the Definition of Done checklist (docs/WORKING-AGREEMENT.md).
-# `edited` re-runs the checks when the title changes or a checkbox is ticked.
+# Checks of the pull request itself: the title becomes the squash commit on main, the
+# description must meet the Definition of Done checklist (docs/WORKING-AGREEMENT.md), and the
+# GraphQL schema may break clients only with the label `breaking-approved` (ADR-0020).
+# `edited` re-runs the checks when the title changes or a checkbox is ticked; `labeled` and
+# `unlabeled` when the approval label is added or removed.
 name: Pull request
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -56,3 +58,30 @@ jobs:
         run: printf '%s\n' "$PR_TITLE" | pnpm exec commitlint
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+
+  graphql-schema:
+    name: GraphQL schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # The check reads the schema on the base branch.
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0, version from packageManager
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # GraphQL Inspector compares schema.graphql with the base branch and fails on breaking
+      # changes unless the pull request carries the label `breaking-approved`.
+      - name: Check the schema for breaking changes
+        run: pnpm --filter @talktally/graphql-schema check:breaking
+        env:
+          SCHEMA_BASE_REF: origin/${{ github.base_ref }}
+          BREAKING_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-approved') }}

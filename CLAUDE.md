@@ -26,6 +26,7 @@ Instructions for Claude Code in this repository. Work status lives on the [proje
 | `apps/capture` | Planned (F-27, ADR-0033): interim web capture app (`@talktally/capture`) in the mobile role until the iOS app is on TestFlight |
 | `packages/config` | Shared tsconfig, ESLint, Prettier and Vitest presets |
 | `packages/domain` | Platform-neutral domain code (no DOM, React Native or AWS SDK imports) |
+| `packages/graphql-schema` | GraphQL schema for AppSync (`schema.graphql`), tool-only AppSync declarations, generated types, breaking-change check |
 | `services/`, `infra/terraform/` | Planned (ADR-0001, ADR-0003); created by the features that need them |
 | `docs/` | Vision, architecture, domain, design, security model, roadmap, working agreement, code review, ADRs |
 
@@ -42,6 +43,8 @@ pnpm check:versions              # fails if react, react-dom or typescript resol
 pnpm check:architecture          # dependency-cruiser: ADR-0001 import rules, cycles, undeclared deps
 pnpm check:unused                # knip: unused files, exports, dependencies and catalog entries
 pnpm invite <email>              # invite a user to the dev pool (admin session; --env, --resend)
+pnpm --filter @talktally/graphql-schema codegen        # regenerate types after a schema change
+pnpm --filter @talktally/graphql-schema check:breaking # compare the schema with origin/main
 pnpm --filter @talktally/web dev # http://localhost:5173
 pnpm --filter @talktally/mobile ios        # build and run on the iPhone 17 simulator
 pnpm --filter @talktally/mobile ios:small  # iPhone 16e; ios:large = iPhone 17 Pro Max
@@ -57,7 +60,7 @@ Full rules: [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) (Definition o
 3. **Branch:** `<type>/<issue>-<short-description>`, for example `feat/12-entry-upload`. Never commit to `main`.
 4. **Board:** move the card to In progress when the branch exists and to In review when the pull request is open (`gh project item-edit`, project 1, field Status).
 5. **Commits:** Conventional Commits, enforced by commitlint. Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`, `build`, `perf`. Scope is optional and must be a workspace folder name or `infra`. Every commit ends with the trailer `Assisted-by: Claude Opus 5.5` (the model actually used); never `Co-Authored-By` (ADR-0022).
-6. **Pull request:** title = the planned commit title from the issue (it becomes the squash commit). The body follows `.github/pull_request_template.md`: `Closes #<issue>`, summary, checks run locally, the Definition of Done boxes (tick only what is true), exactly one manual-test box, and the area checks that apply. Required checks: `CI`, `PR title`, `PR checklist`; CodeRabbit threads must be resolved. No "Generated with Claude Code" footer.
+6. **Pull request:** title = the planned commit title from the issue (it becomes the squash commit). The body follows `.github/pull_request_template.md`: `Closes #<issue>`, summary, checks run locally, the Definition of Done boxes (tick only what is true), exactly one manual-test box, and the area checks that apply. Required checks: `CI`, `PR title`, `PR checklist`, `GraphQL schema` (label `breaking-approved` only for an intended break); CodeRabbit threads must be resolved. No "Generated with Claude Code" footer.
 7. **Review** ([docs/CODE-REVIEW.md](docs/CODE-REVIEW.md)): fill in the whole description when opening the pull request; review findings are enforced by the ruleset, not by a checkbox. CodeRabbit reviews once when the pull request is opened. Read its findings with `gh` (review threads, plus findings outside the diff in the review body), fix or answer each one on the same branch, reply naming the fix commit, and resolve the thread. Later pushes are not reviewed automatically: after pushing the fixes of a round, request `@coderabbitai review` once if any fixed finding was Critical or Major (or the owner treats it as such), or if commits add behaviour beyond the review fixes; Minor and Trivial fixes and answered findings need no new review. **Only the owner merges** (squash merge in the GitHub web UI); nothing is merged automatically.
 8. **Edits to code files need the owner's approval one by one** (`.claude/settings.json` asks for every code and config file, in every permission mode). Do not try to work around it. The only other source of code changes is CodeRabbit "Fix comments", which the owner triggers per finding (ADR-0023): run `git pull --ff-only` before continuing on a branch and review its commits like any diff.
 

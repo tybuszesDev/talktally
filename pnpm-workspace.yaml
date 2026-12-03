@@ -16,6 +16,7 @@ catalog:
   vitest: ^5.1.0
   eslint: ^10.13.0
   prettier: ^3.9.0
+  graphql: ^17.1.0
 
 # Supply-chain protection (ADR-0017): install only versions published at least 3 days ago.
 minimumReleaseAge: 4320
