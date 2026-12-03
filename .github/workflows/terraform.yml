@@ -353,7 +353,9 @@ jobs:
   apply:
     name: Apply dev
     needs: bundle
-    if: github.event_name == 'push'
+    # A skip applies to every job down the needs chain, and "changes" is skipped on pushes, so
+    # this job checks the bundle result itself instead of the default success().
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.bundle.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The deploy role trusts only jobs in the dev and prod environments; dev accepts only main.
