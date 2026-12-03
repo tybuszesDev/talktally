@@ -11,6 +11,9 @@ export default defineConfig(({ mode }) =>
     publicDir: mode === 'mock' ? 'public-mock' : 'public',
     test: {
       environment: 'jsdom',
+      // Amplify's SRP sign-in does 3072-bit modular arithmetic in JavaScript; on shared CI runners
+      // one sign-in takes several seconds.
+      testTimeout: 30_000,
       coverage: {
         provider: 'v8',
         include: ['src/**/*.{ts,tsx}'],
