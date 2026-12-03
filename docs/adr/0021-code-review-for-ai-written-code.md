@@ -1,6 +1,6 @@
 # ADR-0021: Code review for AI-written code
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR-0022](0022-ai-assistance-commit-trailer.md), [ADR-0023](0023-coderabbit-review-cadence-and-fixes.md), [ADR-0024](0024-documentation-first-and-session-per-feature.md) and [ADR-0034](0034-autonomous-feature-work-in-claude-code.md)
 - Date: 2026-11-05
 
 ## Context

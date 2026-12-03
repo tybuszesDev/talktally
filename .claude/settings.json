@@ -6,25 +6,15 @@
     "pr": ""
   },
   "permissions": {
-    "ask": [
-      "Edit(**/*.ts)",
-      "Edit(**/*.tsx)",
-      "Edit(**/*.js)",
-      "Edit(**/*.jsx)",
-      "Edit(**/*.mjs)",
-      "Edit(**/*.cjs)",
-      "Edit(**/*.json)",
-      "Edit(**/*.yaml)",
-      "Edit(**/*.yml)",
-      "Edit(**/*.tf)",
-      "Edit(**/*.tfvars)",
-      "Edit(**/*.hcl)",
-      "Edit(**/*.graphql)",
-      "Edit(**/*.css)",
-      "Edit(**/*.html)",
-      "Edit(**/*.sh)",
-      "Edit(**/*.toml)",
-      "Edit(**/.*)"
+    "ask": ["Edit(/.claude/**)", "Edit(/.github/**)"],
+    "deny": [
+      "Bash(gh pr merge *)",
+      "Bash(git push --force *)",
+      "Bash(git push * --force)",
+      "Bash(git push * --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f)",
+      "Bash(git push * -f *)"
     ]
   }
 }
