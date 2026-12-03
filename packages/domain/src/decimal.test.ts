@@ -92,6 +92,14 @@ describe('arithmetic', () => {
     expect(addDecimals(d('99999999999999999999.99'), d('0.01'))).toBe('100000000000000000000');
   });
 
+  it('throws instead of rounding a result above 38 significant digits', () => {
+    const large = d(`1${'0'.repeat(38)}`);
+    expect(() => addDecimals(large, d('1'))).toThrow('significant digits');
+    expect(() => subtractDecimals(large, d('-1'))).toThrow('significant digits');
+    expect(() => sumDecimals([large, d('1')])).toThrow('significant digits');
+    expect(subtractDecimals(large, d('1'))).toBe('9'.repeat(38));
+  });
+
   it('compares values by size, not as strings', () => {
     expect(compareDecimals(d('9'), d('10'))).toBe(-1);
     expect(compareDecimals(d('2.50'), d('2.5'))).toBe(0);

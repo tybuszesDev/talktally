@@ -59,13 +59,14 @@ function valueSchemaFor(definition: AttributeDefinition): z.ZodType<string, stri
 export function attributesSchemaFor(
   definitions: readonly AttributeDefinition[],
 ): z.ZodType<AttributeValues, AttributeValues> {
-  const shape = Object.fromEntries(
+  const shape: Record<string, z.ZodType<string, string>> = Object.fromEntries(
     definitions.map((definition) => {
       const value = valueSchemaFor(definition);
-      return [definition.key, definition.required ? value : value.optional()];
+      // `exactOptional` lets the key be missing but rejects an explicit `undefined` value.
+      return [definition.key, definition.required ? value : value.exactOptional()];
     }),
   );
-  // The shape is built at runtime, so Zod infers only `Record<string, unknown>`; every value
-  // schema above takes and returns a string, and optional keys are left out, not `undefined`.
-  return z.strictObject(shape) as z.ZodType<AttributeValues, AttributeValues>;
+  // Every value schema above takes and returns a string, and optional keys are left out, never
+  // `undefined`, so the object matches `AttributeValues` without a type assertion.
+  return z.strictObject(shape);
 }

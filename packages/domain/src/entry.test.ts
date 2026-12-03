@@ -78,6 +78,19 @@ describe('operationSchema', () => {
   ])('rejects %j at %s', (value, path) => {
     expect(issuePaths(operationSchema.safeParse(value))).toEqual([path]);
   });
+
+  it.each(['AUTO_APPLIED', 'CONFIRMED', 'EDITED'])(
+    'requires the inverse of a %s operation',
+    (state) => {
+      expect(issuePaths(operationSchema.safeParse({ ...pendingOperation, state }))).toEqual([
+        'inverse',
+      ]);
+    },
+  );
+
+  it.each(['PENDING', 'REJECTED'])('accepts a %s operation without an inverse', (state) => {
+    expect(operationSchema.safeParse({ ...pendingOperation, state }).success).toBe(true);
+  });
 });
 
 describe('entrySchema', () => {
@@ -127,6 +140,14 @@ describe('entrySchema', () => {
     [{ ...entry, status: 'APPLIED' }, 'status'],
     [{ ...entry, changeSet: { ...changeSet, operations: [operation] } }, 'status'],
     [{ ...entry, audio: { ...entry.audio, durationSeconds: 0 } }, 'audio.durationSeconds'],
+    [
+      {
+        ...entry,
+        status: 'APPLIED',
+        changeSet: { ...changeSet, operations: [{ ...pendingOperation, state: 'CONFIRMED' }] },
+      },
+      'changeSet.operations.0.inverse',
+    ],
     [
       {
         ...entry,

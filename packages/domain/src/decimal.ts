@@ -59,10 +59,13 @@ export function parseDecimal(value: string): Decimal {
   return decimalSchema.parse(value);
 }
 
-// Every result of big.js arithmetic is a valid decimal, so it skips the parser.
+// big.js keeps every digit of a result, so a sum can exceed the precision DynamoDB stores; the
+// parser rejects it instead of rounding.
 function fromBig(value: BigConstructor.Big): Decimal {
-  return canonical(value) as Decimal;
+  return parseDecimal(canonical(value));
 }
+
+// The arithmetic below throws a ZodError if the result has more than 38 significant digits.
 
 export function addDecimals(a: Decimal, b: Decimal): Decimal {
   return fromBig(new Big(a).plus(b));

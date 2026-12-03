@@ -69,6 +69,10 @@ describe('attributesSchemaFor', () => {
     expect(schema.parse({ room: 'Bathroom' })).toEqual({ room: 'Bathroom' });
   });
 
+  it('rejects an optional attribute that is present but undefined', () => {
+    expect(issuePaths(schema.safeParse({ room: 'Kitchen', area: undefined }))).toEqual(['area']);
+  });
+
   it('requires the required attributes', () => {
     expect(issuePaths(schema.safeParse({}))).toEqual(['room']);
   });

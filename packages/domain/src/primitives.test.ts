@@ -65,8 +65,15 @@ describe('nameSchema', () => {
     expect(nameSchema.parse('  Tile adhesive  ')).toBe('Tile adhesive');
   });
 
-  it.each(['', '   ', 'x'.repeat(201)])('rejects %j', (value) => {
-    expect(nameSchema.safeParse(value).success).toBe(false);
+  it.each(['', '   ', 'x'.repeat(201), 'Kitchen\nrenovation', 'Kitchen\r\nrenovation', 'A\u2028B'])(
+    'rejects %j',
+    (value) => {
+      expect(nameSchema.safeParse(value).success).toBe(false);
+    },
+  );
+
+  it('keeps spaces inside the name', () => {
+    expect(nameSchema.parse('Kitchen  renovation')).toBe('Kitchen  renovation');
   });
 });
 

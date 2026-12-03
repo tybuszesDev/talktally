@@ -17,8 +17,16 @@ export const timestampSchema = z.iso.datetime();
 /** A calendar date `YYYY-MM-DD` in the user's time zone; impossible dates such as Feb 30 fail. */
 export const localDateSchema = z.iso.date();
 
+/** Line feed, carriage return, vertical tab, form feed, next line, line and paragraph separator. */
+const lineBreak = /[\n\r\v\f\u0085\u2028\u2029]/;
+
 /** A short single-line text such as a name or title: trimmed, 1 to 200 characters. */
-export const nameSchema = z.string().trim().min(1).max(200);
+export const nameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .refine((value) => !lineBreak.test(value), 'Expected a single line');
 
 /** A longer text such as notes: trimmed, up to 10,000 characters. */
 export const textSchema = z.string().trim().max(10_000);

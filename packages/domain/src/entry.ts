@@ -38,28 +38,45 @@ export const operationStates = [
   'UNDONE',
 ] as const;
 
+/** The states of an operation whose change is in effect, so undo needs its inverse. */
+const appliedOperationStates: readonly (typeof operationStates)[number][] = [
+  'AUTO_APPLIED',
+  'CONFIRMED',
+  'EDITED',
+];
+
 export const clarificationSchema = z.object({
   question: z.string().min(1),
   suggestedAnswers: z.array(z.string().min(1)),
 });
 
-export const operationSchema = z.object({
-  id: idSchema,
-  /** For example `task.complete` or `resource.consume` (ADR-0008). */
-  type: z
-    .string()
-    .regex(/^[a-z][a-zA-Z]*\.[a-z][a-zA-Z]*$/, 'Expected a type such as task.complete'),
-  /** Validated by the schema of its type. */
-  payload: z.record(z.string(), z.unknown()),
-  /** How sure the model is, from 0 to 1. */
-  confidence: z.number().min(0).max(1),
-  /** The words of the transcript the operation is based on. */
-  evidence: z.string(),
-  clarification: clarificationSchema.optional(),
-  state: z.enum(operationStates),
-  /** Stored when the operation is applied; undo applies it. */
-  inverse: z.record(z.string(), z.unknown()).optional(),
-});
+export const operationSchema = z
+  .object({
+    id: idSchema,
+    /** For example `task.complete` or `resource.consume` (ADR-0008). */
+    type: z
+      .string()
+      .regex(/^[a-z][a-zA-Z]*\.[a-z][a-zA-Z]*$/, 'Expected a type such as task.complete'),
+    /** Validated by the schema of its type. */
+    payload: z.record(z.string(), z.unknown()),
+    /** How sure the model is, from 0 to 1. */
+    confidence: z.number().min(0).max(1),
+    /** The words of the transcript the operation is based on. */
+    evidence: z.string(),
+    clarification: clarificationSchema.optional(),
+    state: z.enum(operationStates),
+    /** Stored when the operation is applied; undo applies it. */
+    inverse: z.record(z.string(), z.unknown()).optional(),
+  })
+  .superRefine((operation, context) => {
+    if (appliedOperationStates.includes(operation.state) && operation.inverse === undefined) {
+      context.addIssue({
+        code: 'custom',
+        message: 'An applied operation stores its inverse for undo',
+        path: ['inverse'],
+      });
+    }
+  });
 
 export type Operation = z.infer<typeof operationSchema>;
 
