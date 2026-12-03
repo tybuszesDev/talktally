@@ -6,6 +6,8 @@
 
 locals {
   api_function_name = "${local.name_prefix}api"
+  # ADR-0002: 14 days in dev, 30 days in prod.
+  log_retention_days = 14
 }
 
 # The zip is built during the plan, from the bundle on disk. Entries get a
@@ -37,7 +39,7 @@ resource "aws_cloudwatch_log_group" "api" {
   # The name Lambda writes to by default, created here so that it has a
   # retention period and the function needs no logs:CreateLogGroup.
   name              = "/aws/lambda/${local.api_function_name}"
-  retention_in_days = 30
+  retention_in_days = local.log_retention_days
 }
 
 # Maximum permissions of every role this stack creates (ADR-0027), found by
@@ -200,7 +202,7 @@ resource "aws_cloudwatch_log_group" "appsync" {
   # The name AppSync writes to. Created here so that it has a retention
   # period and the logging role needs no logs:CreateLogGroup.
   name              = "/aws/appsync/apis/${aws_appsync_graphql_api.main.id}"
-  retention_in_days = 30
+  retention_in_days = local.log_retention_days
 }
 
 # The role AppSync assumes to write its logs. Its trust policy cannot name the

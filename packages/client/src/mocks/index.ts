@@ -57,7 +57,13 @@ function authenticationResult(config: ClientConfig, email: string) {
         // Amplify revokes the refresh token at sign-out only when this claim is present.
         origin_jti: 'mock',
       }),
-      IdToken: token({ ...common, token_use: 'id', aud: config.userPoolClientId, email }),
+      IdToken: token({
+        ...common,
+        token_use: 'id',
+        aud: config.userPoolClientId,
+        'cognito:username': userId(email),
+        email,
+      }),
       RefreshToken: `${refreshPrefix}${email}`,
       ExpiresIn: 3600,
       TokenType: 'Bearer',

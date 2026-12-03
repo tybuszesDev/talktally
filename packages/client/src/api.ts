@@ -4,12 +4,7 @@ import { generateClient } from 'aws-amplify/api';
 import type { DocumentNode } from 'graphql';
 
 /** Error types that mean "sign in again": AppSync rejected the token, or there is none. */
-const unauthorizedTypes = new Set([
-  'UnauthorizedException',
-  'Unauthorized',
-  'NoValidAuthTokens',
-  'NoSignedUser',
-]);
+const unauthorizedTypes = new Set(['UnauthorizedException', 'Unauthorized', 'NoValidAuthTokens']);
 
 /**
  * A failed request. `errorType` is the AppSync or domain error type (for example
@@ -40,12 +35,19 @@ interface ResultError {
 /**
  * Amplify rejects with the GraphQL result (`{ data, errors }`): an AppSync error carries
  * `errorType`, and an HTTP or network failure is wrapped with the original error. Without tokens
- * it throws its own error before sending the request.
+ * it throws `NoValidAuthTokens` before sending the request. When refreshing expired tokens fails
+ * for a passing reason (such as the network), it keeps the tokens and throws `NoSignedUser` with
+ * that reason as `underlyingError`, which is what the caller should see.
  */
 function toApiError(thrown: unknown): ApiError {
   const errors: unknown = (thrown as { errors?: unknown } | null)?.errors;
   const first = (Array.isArray(errors) ? errors[0] : undefined) as ResultError | undefined;
-  const type = first?.errorType ?? first?.originalError?.name ?? (thrown as Error | null)?.name;
+  const outer = thrown as { name?: unknown; underlyingError?: { name?: unknown } } | null;
+  const type =
+    first?.errorType ??
+    first?.originalError?.name ??
+    (outer?.name === 'NoSignedUser' ? outer.underlyingError?.name : undefined) ??
+    outer?.name;
   return new ApiError(typeof type === 'string' && type !== '' ? type : 'Unknown', {
     cause: thrown,
   });

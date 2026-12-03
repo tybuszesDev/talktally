@@ -108,6 +108,14 @@ describe('signIn', () => {
     });
   });
 
+  it('drops a stored session before a new sign-in', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    expect(await failureOf(signIn('nobody@example.com', 'wrong password'))).toBe(
+      'wrongCredentials',
+    );
+    expect(await currentSession()).toBeNull();
+  });
+
   it('maps throttling to too many attempts', async () => {
     server.use(
       http.post(cognitoUrl, () =>

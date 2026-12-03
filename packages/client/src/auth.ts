@@ -100,9 +100,20 @@ async function step(attempt: () => Promise<SignInOutput>): Promise<SignInStep> {
   }
 }
 
-/** Starts a sign-in with email and password (SRP: the password never leaves the device). */
+/**
+ * Starts a sign-in with email and password (SRP: the password never leaves the device). Tokens
+ * that Amplify kept after a failed refresh are dropped first, so the new sign-in always wins.
+ */
 export function signIn(email: string, password: string): Promise<SignInStep> {
-  return step(() => amplifySignIn({ username: email, password }));
+  return step(async () => {
+    try {
+      return await amplifySignIn({ username: email, password });
+    } catch (error) {
+      if ((error as Error | null)?.name !== 'UserAlreadyAuthenticatedException') throw error;
+      await amplifySignOut();
+      return amplifySignIn({ username: email, password });
+    }
+  });
 }
 
 /** Sets the user's own password at the first sign-in with a temporary password. */
@@ -120,7 +131,10 @@ export async function signOut(): Promise<void> {
   await amplifySignOut();
 }
 
-/** The signed-in user, or `null`. Refreshes expired tokens. */
+/**
+ * The signed-in user, or `null`. Refreshes expired tokens; rejects when the refresh fails for a
+ * passing reason (such as the network), because the session may still be valid.
+ */
 export async function currentSession(): Promise<Session | null> {
   const { tokens } = await fetchAuthSession();
   const claims = tokens?.idToken?.payload;

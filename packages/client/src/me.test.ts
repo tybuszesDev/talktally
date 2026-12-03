@@ -1,7 +1,7 @@
 import { graphql } from 'msw/graphql';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from './api';
 import { signIn, signOut } from './auth';
@@ -18,6 +18,7 @@ beforeAll(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await signOut();
   server.resetHandlers();
 });
@@ -60,6 +61,23 @@ describe('fetchMe', () => {
     const error = await apiErrorOf(fetchMe());
     expect(error.errorType).toBe('InternalFailure');
     expect(error.isUnauthorized).toBe(false);
+  });
+
+  it('keeps a failed token refresh retryable instead of signing out', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    // Two hours later the tokens have expired, and the refresh cannot reach Cognito.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+    server.use(
+      http.post(`https://cognito-idp.${mockClientConfig.region}.amazonaws.com/`, () =>
+        HttpResponse.error(),
+      ),
+    );
+    const error = await apiErrorOf(fetchMe());
+    expect(error.errorType).toBe('NetworkError');
+    expect(error.isUnauthorized).toBe(false);
+    server.resetHandlers();
+    expect((await fetchMe()).id).toBe('mock-owner');
   });
 
   it('reports a request that does not reach the API', async () => {

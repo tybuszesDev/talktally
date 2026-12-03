@@ -10,6 +10,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { graphql } from 'msw/graphql';
+import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   cleanup();
   await signOut();
   server.resetHandlers();
@@ -110,6 +112,26 @@ describe('sign-in', () => {
     await user.type(code, mockTotpCode);
     await user.click(screen.getByRole('button', { name: 'Verify' }));
     await expectAccountOf(mockUsers.withTotp);
+  });
+
+  it('offers a retry when the session cannot be checked', async () => {
+    renderApp('/sign-in');
+    const user = await signInAs(mockUsers.signedIn);
+    await expectAccountOf(mockUsers.signedIn);
+    cleanup();
+    // Two hours later the tokens have expired, and the refresh cannot reach Cognito.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+    server.use(
+      http.post(`https://cognito-idp.${mockClientConfig.region}.amazonaws.com/`, () =>
+        HttpResponse.error(),
+      ),
+    );
+    renderApp('/');
+    expect((await screen.findByTestId('session-error')).textContent).toMatch(/could not check/);
+    server.resetHandlers();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await expectAccountOf(mockUsers.signedIn);
   });
 
   it('sends a signed-in visitor from the sign-in page to the account', async () => {

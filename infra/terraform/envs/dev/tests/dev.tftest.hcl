@@ -394,8 +394,8 @@ run "api_function_logs_to_its_log_group_with_retention" {
   }
 
   assert {
-    condition     = aws_cloudwatch_log_group.api.retention_in_days == 30
-    error_message = "Logs must expire after 30 days."
+    condition     = aws_cloudwatch_log_group.api.retention_in_days == 14
+    error_message = "Logs must expire after 14 days in dev (ADR-0002)."
   }
 }
 
@@ -496,9 +496,9 @@ run "graphql_api_uses_the_user_pool_and_iam" {
   assert {
     condition = (
       aws_cloudwatch_log_group.appsync.name == "/aws/appsync/apis/${aws_appsync_graphql_api.main.id}"
-      && aws_cloudwatch_log_group.appsync.retention_in_days == 30
+      && aws_cloudwatch_log_group.appsync.retention_in_days == 14
     )
-    error_message = "AppSync logs must go to its log group, which expires logs after 30 days."
+    error_message = "AppSync logs must go to its log group, which expires logs after 14 days in dev (ADR-0002)."
   }
 }
 

@@ -5,6 +5,7 @@ import {
   submitTotpCode,
   type SignInStep,
 } from '@talktally/client';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useState, type SubmitEvent } from 'react';
 
@@ -37,6 +38,7 @@ const screens: Record<Step, { heading: string; intro?: string; submit: string; p
 export function SignInPage() {
   const router = useRouter();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [step, setStep] = useState<Step>('credentials');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -48,6 +50,8 @@ export function SignInPage() {
     try {
       const next = await attempt();
       if (next.step === 'done') {
+        // Nothing cached for a previous user may show for this one.
+        queryClient.clear();
         await router.invalidate();
         await navigate({ to: '/' });
       } else if (next.step === 'unsupported') {

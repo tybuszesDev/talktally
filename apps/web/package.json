@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",
-    "config:dev": "terraform -chdir=../../infra/terraform/envs/dev output -json web_app_config > public/config.json",
+    "config:dev": "mkdir -p public && terraform -chdir=../../infra/terraform/envs/dev output -json web_app_config > public/config.json",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

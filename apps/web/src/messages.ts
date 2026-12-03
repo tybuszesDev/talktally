@@ -18,3 +18,6 @@ export const unsupportedStepMessage =
 
 export const startupErrorMessage =
   'TalkTally could not load its configuration. Reload the page; if it happens again, the deployment is incomplete.';
+
+export const sessionCheckFailedMessage =
+  'TalkTally could not check your session. Check your connection and try again.';

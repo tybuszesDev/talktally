@@ -21,6 +21,11 @@ async function resolveConfig(): Promise<ClientConfig> {
 const element = document.getElementById('root');
 if (!element) throw new Error('Missing #root element in index.html');
 const root = createRoot(element);
+root.render(
+  <p role="status" className="text-text-muted px-6 py-24 text-center text-sm">
+    Loading…
+  </p>,
+);
 
 try {
   configureClient(await resolveConfig());
