@@ -6,7 +6,8 @@
 ## How to read this
 
 - A **milestone** is a GitHub milestone. It ends with a release.
-- A **feature** is one GitHub issue. Usually it is one pull request and **one squash commit** on `main`; the title in the tables is the planned commit title. A feature that takes more than about two days is split into several pull requests (`F-44a`, `F-44b`, ...), each with its own commit ([ADR-0019](adr/0019-feature-size-and-splitting.md)).
+- A **feature** is one GitHub issue; the title in the tables is the planned commit title.
+- A **pull request** delivers one capability that works end to end and becomes **one squash commit** on `main`. It may deliver several features together, for example F-21d, F-22 and F-23 as "sign-in on the web works on `dev`", and then has one commit title for the capability. It stays within about 1000 lines of hand-written code and tests; a larger capability is split into smaller capabilities (`F-44a`, `F-44b`, ...), never into layers ([ADR-0036](adr/0036-lighter-pull-request-process.md)).
 - "Done when" is the short version. Each issue holds the full acceptance criteria.
 - This file is the plan. Status and details live in the GitHub issues and the project board.
 - Features are ordered: a feature may depend on any feature above it.

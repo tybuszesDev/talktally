@@ -1,6 +1,6 @@
 # ADR-0019: Feature size and splitting
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR-0036](0036-lighter-pull-request-process.md)
 - Date: 2026-11-05
 - Amends: [ADR-0012](0012-git-workflow-and-ci-cd.md) (one feature = one commit)
 

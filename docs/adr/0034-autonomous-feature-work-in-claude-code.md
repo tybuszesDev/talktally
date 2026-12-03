@@ -1,6 +1,6 @@
 # ADR-0034: Autonomous feature work in Claude Code
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR-0036](0036-lighter-pull-request-process.md)
 - Date: 2026-12-03
 - Amends: [ADR-0021](0021-code-review-for-ai-written-code.md) (every change to a code file approved one by one) and [ADR-0023](0023-coderabbit-review-cadence-and-fixes.md) (findings that change behaviour are fixed in Claude Code with each edit approved)
 
