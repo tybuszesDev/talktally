@@ -79,8 +79,15 @@ resource "aws_cognito_user_pool" "users" {
 }
 
 # Public app clients: no secret, because a secret cannot be kept in a browser
-# or an app bundle. Only SRP sign-in and token refresh, with no OAuth flows or
-# callback URLs, because the apps have their own sign-in screens (ADR-0004).
+# or an app bundle. Only SRP sign-in, with no OAuth flows or callback URLs,
+# because the apps have their own sign-in screens (ADR-0004).
+#
+# Refresh token rotation (decided in F-22): every refresh returns a new refresh
+# token and invalidates the old one, so a stolen refresh token stops working
+# at the owner's next refresh. Amplify JS v6 refreshes with
+# GetTokensFromRefreshToken and keeps the new token. The validity window does
+# not slide: a session still ends refresh_token_days after the sign-in.
+# Rotation requires the REFRESH_TOKEN_AUTH flow to be off.
 locals {
   app_clients = {
     # Also used by the desktop app later.
@@ -97,7 +104,12 @@ resource "aws_cognito_user_pool_client" "app" {
   user_pool_id = aws_cognito_user_pool.users.id
 
   generate_secret     = false
-  explicit_auth_flows = ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
+  explicit_auth_flows = ["ALLOW_USER_SRP_AUTH"]
+  refresh_token_rotation {
+    feature = "ENABLED"
+    # The old token stays valid this long, so a retried refresh still works.
+    retry_grace_period_seconds = 10
+  }
   # Without OAuth, callback URLs and scopes cannot be set either.
   allowed_oauth_flows_user_pool_client = false
 

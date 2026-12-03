@@ -11,6 +11,27 @@ mock_provider "aws" {
       arn = "arn:aws:iam::123456789012:role/talktally-dev-api"
     }
   }
+
+  # The AppSync data source checks the format of the function ARN.
+  mock_resource "aws_lambda_function" {
+    defaults = {
+      arn = "arn:aws:lambda:eu-central-1:123456789012:function:talktally-dev-api"
+    }
+  }
+
+  # The outputs read the GraphQL URL from this map; a mock map is empty.
+  mock_resource "aws_appsync_graphql_api" {
+    defaults = {
+      arn  = "arn:aws:appsync:eu-central-1:123456789012:apis/example"
+      uris = { GRAPHQL = "https://example.appsync-api.eu-central-1.amazonaws.com/graphql" }
+    }
+  }
+
+  mock_data "aws_region" {
+    defaults = {
+      region = "eu-central-1"
+    }
+  }
 }
 
 # The archive is built from services/api/dist, which exists only after
@@ -195,9 +216,18 @@ run "app_clients_are_public_and_use_srp_only" {
   assert {
     condition = alltrue([
       for client in aws_cognito_user_pool_client.app :
-      toset(client.explicit_auth_flows) == toset(["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"])
+      toset(client.explicit_auth_flows) == toset(["ALLOW_USER_SRP_AUTH"])
     ])
-    error_message = "App clients must allow only SRP sign-in and token refresh."
+    error_message = "App clients must allow only SRP sign-in; rotation requires REFRESH_TOKEN_AUTH to be off."
+  }
+
+  assert {
+    condition = alltrue([
+      for client in aws_cognito_user_pool_client.app :
+      client.refresh_token_rotation[0].feature == "ENABLED"
+      && client.refresh_token_rotation[0].retry_grace_period_seconds == 10
+    ])
+    error_message = "App clients must rotate refresh tokens, with a 10-second grace period for retries."
   }
 
   # Callback URLs and OAuth scopes need this flag, so it covers them too.
@@ -422,5 +452,153 @@ run "api_role_has_the_boundary_and_least_privilege" {
   assert {
     condition     = aws_iam_role_policy_attachments_exclusive.api.policy_arns == toset(["arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"])
     error_message = "The only managed policy must be AWSXRayDaemonWriteAccess."
+  }
+}
+
+# AppSync API (ADR-0005). Apply with the mocked provider, because the checks
+# compare IDs and ARNs that a plan does not know yet.
+run "graphql_api_uses_the_user_pool_and_iam" {
+  command = apply
+
+  assert {
+    condition     = aws_appsync_graphql_api.main.name == "talktally-dev-api"
+    error_message = "The GraphQL API must be named talktally-dev-api."
+  }
+
+  assert {
+    condition = (
+      aws_appsync_graphql_api.main.authentication_type == "AMAZON_COGNITO_USER_POOLS"
+      && aws_appsync_graphql_api.main.user_pool_config[0].user_pool_id == aws_cognito_user_pool.users.id
+      && aws_appsync_graphql_api.main.user_pool_config[0].default_action == "ALLOW"
+    )
+    error_message = "Clients must sign in with the user pool, the default mode."
+  }
+
+  assert {
+    condition     = [for provider in aws_appsync_graphql_api.main.additional_authentication_provider : provider.authentication_type] == ["AWS_IAM"]
+    error_message = "IAM must be the only additional mode (backend services)."
+  }
+
+  assert {
+    condition = (
+      aws_appsync_graphql_api.main.log_config[0].field_log_level == "ERROR"
+      && aws_appsync_graphql_api.main.log_config[0].exclude_verbose_content
+      && aws_appsync_graphql_api.main.log_config[0].cloudwatch_logs_role_arn == aws_iam_role.api_logs.arn
+    )
+    error_message = "The API must log only errors and no verbose content (ADR-0015)."
+  }
+
+  assert {
+    condition     = aws_appsync_graphql_api.main.xray_enabled
+    error_message = "X-Ray tracing must be enabled (ADR-0015)."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_log_group.appsync.name == "/aws/appsync/apis/${aws_appsync_graphql_api.main.id}"
+      && aws_cloudwatch_log_group.appsync.retention_in_days == 30
+    )
+    error_message = "AppSync logs must go to its log group, which expires logs after 30 days."
+  }
+}
+
+run "graphql_api_resolves_fields_with_the_lambda" {
+  command = apply
+
+  assert {
+    condition = (
+      aws_appsync_datasource.api.type == "AWS_LAMBDA"
+      && aws_appsync_datasource.api.lambda_config[0].function_arn == aws_lambda_function.api.arn
+      && aws_appsync_datasource.api.service_role_arn == aws_iam_role.api_data_source.arn
+    )
+    error_message = "The data source must be the resolver Lambda, called with its own role."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, resolver in aws_appsync_resolver.lambda :
+      "${resolver.type}.${resolver.field}" == key
+      && resolver.kind == "UNIT"
+      && resolver.data_source == aws_appsync_datasource.api.name
+      && resolver.request_template == null
+      && resolver.response_template == null
+    ])
+    error_message = "Every Lambda field must have a direct Lambda resolver (no mapping templates)."
+  }
+
+  assert {
+    condition     = contains(keys(aws_appsync_resolver.lambda), "Query.me")
+    error_message = "Query.me must be resolved by the Lambda."
+  }
+}
+
+run "graphql_api_roles_have_the_boundary_and_least_privilege" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for role in [aws_iam_role.api_logs, aws_iam_role.api_data_source] :
+      role.permissions_boundary == "arn:aws:iam::123456789012:policy/talktally-workload-boundary"
+    ])
+    error_message = "The AppSync roles must carry the workload boundary (ADR-0027)."
+  }
+
+  assert {
+    condition     = aws_iam_role.api_logs.name == "talktally-dev-api-logs" && aws_iam_role.api_data_source.name == "talktally-dev-api-data-source"
+    error_message = "The AppSync roles must be named talktally-dev-api-logs and talktally-dev-api-data-source."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.api_data_source.assume_role_policy).Statement == [
+      {
+        Effect    = "Allow"
+        Principal = { Service = "appsync.amazonaws.com" }
+        Action    = "sts:AssumeRole"
+        Condition = { ArnEquals = { "aws:SourceArn" = aws_appsync_graphql_api.main.arn } }
+      },
+    ]
+    error_message = "Only this AppSync API may assume the data source role."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.api_logs.assume_role_policy).Statement == [
+      {
+        Effect    = "Allow"
+        Principal = { Service = "appsync.amazonaws.com" }
+        Action    = "sts:AssumeRole"
+        Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
+      },
+    ]
+    error_message = "Only AppSync in this account may assume the logging role."
+  }
+
+  assert {
+    condition = [
+      for statement in jsondecode(aws_iam_role_policy.api_data_source.policy).Statement :
+      [statement.Effect, statement.Action, statement.Resource]
+    ] == [["Allow", ["lambda:InvokeFunction"], aws_lambda_function.api.arn]]
+    error_message = "The data source role may only invoke the resolver Lambda."
+  }
+
+  assert {
+    condition = [
+      for statement in jsondecode(aws_iam_role_policy.api_logs.policy).Statement :
+      [statement.Effect, statement.Action, statement.Resource]
+    ] == [["Allow", ["logs:CreateLogStream", "logs:PutLogEvents"], "${aws_cloudwatch_log_group.appsync.arn}:log-stream:*"]]
+    error_message = "The logging role may only write to the AppSync log group."
+  }
+}
+
+run "outputs_configure_the_web_app" {
+  command = apply
+
+  assert {
+    condition = output.web_app_config == {
+      region           = "eu-central-1"
+      userPoolId       = aws_cognito_user_pool.users.id
+      userPoolClientId = aws_cognito_user_pool_client.app["web"].id
+      graphqlUrl       = "https://example.appsync-api.eu-central-1.amazonaws.com/graphql"
+    }
+    error_message = "web_app_config must hold the region, the pool, the web client and the GraphQL URL."
   }
 }
