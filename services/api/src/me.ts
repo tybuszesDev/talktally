@@ -11,11 +11,16 @@ import type { SettingsRepository } from './settings/settings-repository';
  * The Cognito `sub` of the caller, the owner ID of all their data. `me` allows only Cognito
  * user pools (schema.graphql), so another identity means a misconfigured API.
  */
-function callerId(identity: AppSyncIdentity): string {
+export function callerId(identity: AppSyncIdentity): string {
   if (identity && 'sub' in identity && typeof identity.sub === 'string' && identity.sub !== '') {
     return identity.sub;
   }
   throw new Unauthorized();
+}
+
+/** The `Me` object that `me` and `updateSettings` return. */
+export function toMe(userId: string, settings: UserSettings, minimumClientVersion: string): Me {
+  return { id: userId, minimumClientVersion, settings: toGraphQLSettings(settings) };
 }
 
 function toGraphQLSettings(settings: UserSettings): Settings {
@@ -47,6 +52,6 @@ export function createMeResolver({
       settings.get(userId),
       clientVersion.minimumClientVersion(),
     ]);
-    return { id: userId, minimumClientVersion, settings: toGraphQLSettings(userSettings) };
+    return toMe(userId, userSettings, minimumClientVersion);
   };
 }

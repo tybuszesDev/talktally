@@ -21,3 +21,9 @@ export const startupErrorMessage =
 
 export const sessionCheckFailedMessage =
   'TalkTally could not check your session. Check your connection and try again.';
+
+export const settingsSaveFailedMessage = {
+  session: 'Your session has ended. Sign in again to save your change.',
+  rejected: 'This value cannot be saved. Choose another one.',
+  other: 'Your change could not be saved. Check your connection and try again.',
+};

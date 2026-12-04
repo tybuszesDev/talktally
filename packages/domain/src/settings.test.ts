@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { defaultSettings, settingsWithDefaults, userSettingsSchema, weekdays } from './settings';
+import {
+  defaultSettings,
+  dictationLanguages,
+  isDictationLanguage,
+  settingsWithDefaults,
+  userSettingsSchema,
+  weekdays,
+} from './settings';
 import { ids, issuePaths } from './test-support';
 
 describe('defaultSettings', () => {
@@ -23,6 +30,20 @@ describe('defaultSettings', () => {
     expect(minutes).toBeGreaterThanOrEqual(60);
     expect(minutes).toBeLessThanOrEqual(600);
     expect(minutes % 15).toBe(0);
+  });
+});
+
+describe('dictationLanguages', () => {
+  it('offer Polish first and English (US)', () => {
+    expect(dictationLanguages).toEqual(['pl-PL', 'en-US']);
+  });
+
+  it('include the default language', () => {
+    expect(isDictationLanguage(defaultSettings.dictationLanguage)).toBe(true);
+  });
+
+  it.each(['en-GB', 'pl', 'PL-pl', ''])('do not include %j', (code) => {
+    expect(isDictationLanguage(code)).toBe(false);
   });
 });
 

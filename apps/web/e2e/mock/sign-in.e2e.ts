@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 import { expectNoSeriousAxeViolations } from '../accessibility';
 
-test('the owner signs in, sees the account page and signs out', async ({ page }) => {
+test('the owner signs in, changes the dictation settings and signs out', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -16,6 +16,14 @@ test('the owner signs in, sees the account page and signs out', async ({ page })
 
   await expect(page.getByTestId('account-email')).toHaveText('owner@example.com');
   await expect(page.getByTestId('account-settings')).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
+
+  await page.getByTestId('settings-time-zone').selectOption('America/New_York');
+  await expect(page.getByTestId('settings-status')).toHaveText('Saved');
+  await page.getByTestId('settings-dictation-language').selectOption('en-US');
+  await expect(page.getByTestId('settings-status')).toHaveText('Saved');
+  await expect(page.getByTestId('settings-time-zone')).toHaveValue('America/New_York');
+  await expect(page.getByTestId('settings-dictation-language')).toHaveValue('en-US');
   await expectNoSeriousAxeViolations(page);
 
   await page.getByTestId('sign-out').click();

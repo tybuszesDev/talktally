@@ -14,6 +14,15 @@ export class Unauthorized extends ClientError {
   }
 }
 
+/** The input breaks a rule of the domain. The message names the field, never its value. */
+export class ValidationFailed extends ClientError {
+  override readonly name = 'ValidationFailed';
+
+  constructor(readonly field: string) {
+    super(`The value of ${field} is not valid.`);
+  }
+}
+
 /** Every unexpected failure. The details stay in the log; the client only learns that it failed. */
 export class InternalFailure extends Error {
   override readonly name = 'InternalFailure';

@@ -11,6 +11,7 @@ import type { AppSyncResolverEvent, Context } from 'aws-lambda';
 import type { ClientVersionSource } from './client-version';
 import { ClientError, InternalFailure } from './errors';
 import { createMeResolver } from './me';
+import { createUpdateSettingsResolver } from './update-settings';
 import type { SettingsRepository } from './settings/settings-repository';
 
 /** Structured logger; the Powertools Logger in Lambda. Arguments never hold user content. */
@@ -54,19 +55,25 @@ function toClientError(log: Log, field: string, error: unknown): Error {
 export function createHandler({ log, settings, clientVersion }: Dependencies): Handler {
   const app = new AppSyncGraphQLResolver({ logger: log });
 
-  /** Registers a Query field whose errors leave the router as values. */
-  function onQuery(fieldName: string, resolve: Resolve): void {
-    app.onQuery(fieldName, async (_args, { event }) => {
-      try {
-        return await resolve(event);
-      } catch (error) {
-        return new ResolverFailure(`${event.info.parentTypeName}.${event.info.fieldName}`, error);
-      }
-    });
+  /** Registers a field whose errors leave the router as values. */
+  function on(typeName: 'Query' | 'Mutation', fieldName: string, resolve: Resolve): void {
+    app.resolver(
+      async (_args, { event }) => {
+        try {
+          return await resolve(event);
+        } catch (error) {
+          return new ResolverFailure(`${event.info.parentTypeName}.${event.info.fieldName}`, error);
+        }
+      },
+      { typeName, fieldName },
+    );
   }
 
   const me = createMeResolver({ settings, clientVersion });
-  onQuery('me', (event) => me(event.identity));
+  on('Query', 'me', (event) => me(event.identity));
+
+  const updateSettings = createUpdateSettingsResolver({ settings, clientVersion });
+  on('Mutation', 'updateSettings', (event) => updateSettings(event.identity, event.arguments));
 
   return async (event, context) => {
     let result: unknown;

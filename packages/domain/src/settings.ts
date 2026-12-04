@@ -53,6 +53,19 @@ export interface SettingsOverrides {
   readonly activeProjectId?: string | undefined;
 }
 
+/**
+ * Dictation languages a user can choose, as BCP 47 codes that Amazon Transcribe accepts. Polish
+ * first: the extraction prompts are written for it. A language is added here only when the voice
+ * pipeline has been tried with it.
+ */
+export const dictationLanguages = ['pl-PL', 'en-US'] as const;
+
+export type DictationLanguage = (typeof dictationLanguages)[number];
+
+export function isDictationLanguage(code: string): code is DictationLanguage {
+  return (dictationLanguages as readonly string[]).includes(code);
+}
+
 export const defaultSettings: UserSettings = {
   timeZone: 'Europe/Warsaw',
   dictationLanguage: 'pl-PL',
