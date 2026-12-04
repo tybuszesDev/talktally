@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/tybuszesDev/talktally/compare/v0.10.0...v0.11.0) (2026-12-04)
+
+
+### Features
+
+* report web and capture errors to Sentry ([#143](https://github.com/tybuszesDev/talktally/issues/143)) ([48bb65d](https://github.com/tybuszesDev/talktally/commit/48bb65d1817ed3321ac03b4b7bf85e7df61d52a4))
+
 ## [0.10.0](https://github.com/tybuszesDev/talktally/compare/v0.9.0...v0.10.0) (2026-12-03)
 
 
