@@ -60,6 +60,12 @@ async function signInAs(email: string) {
   return user;
 }
 
+async function selectValue(label: string): Promise<string> {
+  const select = await screen.findByLabelText(label);
+  if (!(select instanceof HTMLSelectElement)) throw new Error(`${label} is not a select`);
+  return select.value;
+}
+
 async function expectAccountOf(email: string) {
   expect(await screen.findByRole('heading', { name: 'Account' })).toBeDefined();
   expect(screen.getByTestId('account-email').textContent).toBe(email);
@@ -75,7 +81,8 @@ describe('sign-in', () => {
     renderApp('/sign-in');
     await signInAs(mockUsers.signedIn);
     await expectAccountOf(mockUsers.signedIn);
-    expect(await screen.findByText('Polish (Poland)')).toBeDefined();
+    expect(await selectValue('Time zone')).toBe('Europe/Warsaw');
+    expect(await selectValue('Dictation language')).toBe('pl-PL');
     expect(screen.getByText('240 min, Sat 120 min')).toBeDefined();
     expect(screen.getByText('90% confidence')).toBeDefined();
   });
@@ -160,7 +167,7 @@ describe('account', () => {
     expect((await screen.findByTestId('account-error')).textContent).toMatch(/could not be loaded/);
     server.resetHandlers();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('Europe/Warsaw')).toBeDefined();
+    expect(await selectValue('Time zone')).toBe('Europe/Warsaw');
   });
 
   it('asks to sign in again when the API rejects the token', async () => {
@@ -170,5 +177,61 @@ describe('account', () => {
     expect((await screen.findByTestId('account-error')).textContent).toMatch(/session has ended/);
     await user.click(screen.getByRole('button', { name: 'Sign in again' }));
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
+  });
+});
+
+describe('dictation settings', () => {
+  // Fresh handlers, so the settings saved here never reach other tests.
+  beforeEach(() => {
+    server.use(...createMockHandlers());
+  });
+
+  it('saves a new time zone and dictation language at once', async () => {
+    renderApp('/sign-in');
+    const user = await signInAs(mockUsers.signedIn);
+
+    await user.selectOptions(await screen.findByLabelText('Time zone'), 'America/New_York');
+    expect(await screen.findByText('Saved')).toBeDefined();
+    await user.selectOptions(
+      screen.getByLabelText('Dictation language'),
+      'English (United States)',
+    );
+    expect(await screen.findByText('Saved')).toBeDefined();
+
+    cleanup();
+    renderApp('/');
+    expect(await selectValue('Time zone')).toBe('America/New_York');
+    expect(await selectValue('Dictation language')).toBe('en-US');
+  });
+
+  it.each<[string, string, RegExp]>([
+    ['InternalFailure', 'a failure', /could not be saved/],
+    ['ValidationFailed', 'a rejected value', /cannot be saved/],
+  ])(
+    'says what happened after %s (%s) and shows the saved value',
+    async (errorType, _case, message) => {
+      server.use(api.mutation('UpdateSettings', () => appSyncError(errorType, 'Failed')));
+      renderApp('/sign-in');
+      const user = await signInAs(mockUsers.signedIn);
+
+      await user.selectOptions(await screen.findByLabelText('Time zone'), 'Asia/Tokyo');
+
+      expect((await screen.findByTestId('settings-error')).textContent).toMatch(message);
+      expect(await selectValue('Time zone')).toBe('Europe/Warsaw');
+    },
+  );
+
+  it('asks to sign in again when the session has ended', async () => {
+    server.use(
+      api.mutation('UpdateSettings', () =>
+        appSyncError('UnauthorizedException', 'Unauthorized', 401),
+      ),
+    );
+    renderApp('/sign-in');
+    const user = await signInAs(mockUsers.signedIn);
+
+    await user.selectOptions(await screen.findByLabelText('Dictation language'), 'en-US');
+
+    expect((await screen.findByTestId('settings-error')).textContent).toMatch(/Sign in again/);
   });
 });

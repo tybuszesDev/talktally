@@ -5,6 +5,7 @@ import { useNavigate, useRouteContext } from '@tanstack/react-router';
 import { Button } from '#components/ui/button';
 
 import { headline } from '../headline';
+import { DictationSettings } from './dictation-settings';
 
 const weekdayNames: Record<
   Me['settings']['dailyCapacity']['weekdayOverrides'][number]['weekday'],
@@ -23,17 +24,10 @@ function sessionEnded(error: Error): boolean {
   return error instanceof ApiError && error.isUnauthorized;
 }
 
-/** For example "Polish (Poland)" for `pl-PL`; the code itself when the name is unknown. */
-function languageName(code: string): string {
-  return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code;
-}
-
 function Settings({ me }: { me: Me }) {
   const { settings } = me;
   const { defaultMinutes, weekdayOverrides } = settings.dailyCapacity;
   const rows: [string, string][] = [
-    ['Time zone', settings.timeZone],
-    ['Dictation language', languageName(settings.dictationLanguage)],
     [
       'Apply changes without review from',
       `${String(Math.round(settings.autoApplyThreshold * 100))}% confidence`,
@@ -115,7 +109,10 @@ export function AccountPage() {
             </Button>
           </div>
         ) : (
-          <Settings me={me.data} />
+          <>
+            <DictationSettings settings={me.data.settings} />
+            <Settings me={me.data} />
+          </>
         )}
       </main>
     </div>

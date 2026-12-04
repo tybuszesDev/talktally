@@ -31,6 +31,16 @@ export type Me = {
   settings: Settings;
 };
 
+export type Mutation = {
+  __typename?: 'Mutation';
+  updateSettings: Me;
+};
+
+
+export type MutationUpdateSettingsArgs = {
+  input: UpdateSettingsInput;
+};
+
 export type Query = {
   __typename?: 'Query';
   me: Me;
@@ -43,6 +53,11 @@ export type Settings = {
   dailyCapacity: DailyCapacity;
   dictationLanguage: Scalars['String']['output'];
   timeZone: Scalars['String']['output'];
+};
+
+export type UpdateSettingsInput = {
+  dictationLanguage?: InputMaybe<Scalars['String']['input']>;
+  timeZone?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type Weekday =

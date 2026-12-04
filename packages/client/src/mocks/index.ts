@@ -7,7 +7,7 @@ import type { RequestHandler } from 'msw';
 import { http, HttpResponse } from 'msw/http';
 
 import type { ClientConfig } from '../config';
-import type { MeQuery } from '../generated/graphql';
+import type { MeQuery, UpdateSettingsInput } from '../generated/graphql';
 
 /** Configuration that points the client at the mocks. */
 export const mockClientConfig: ClientConfig = {
@@ -169,9 +169,33 @@ export function appSyncError(errorType: string, message: string, status = 200): 
   });
 }
 
+type MockSettings = MeQuery['me']['settings'];
+
+/** Settings after the changes of `updateSettings`: `null` returns a field to its default. */
+function changedSettings(
+  current: MockSettings,
+  defaults: MockSettings,
+  { timeZone, dictationLanguage }: UpdateSettingsInput,
+): MockSettings {
+  return {
+    ...current,
+    timeZone: timeZone === null ? defaults.timeZone : (timeZone ?? current.timeZone),
+    dictationLanguage:
+      dictationLanguage === null
+        ? defaults.dictationLanguage
+        : (dictationLanguage ?? current.dictationLanguage),
+  };
+}
+
 /** Request handlers for the Cognito user pool and the AppSync API of `config`. */
 export function createMockHandlers(config: ClientConfig = mockClientConfig): RequestHandler[] {
   const api = graphql.link(config.graphqlUrl);
+  // Settings saved through the mock, by user; they last as long as these handlers.
+  const savedSettings = new Map<string, MockSettings>();
+  const meOf = (sub: string): MeQuery['me'] => {
+    const me = mockMe(sub);
+    return { ...me, settings: savedSettings.get(sub) ?? me.settings };
+  };
   return [
     http.post(`https://cognito-idp.${config.region}.amazonaws.com/`, async ({ request }) => {
       const target = request.headers.get('x-amz-target')?.split('.')[1];
@@ -211,7 +235,14 @@ export function createMockHandlers(config: ClientConfig = mockClientConfig): Req
     api.query('Me', ({ request }) => {
       const sub = accessTokenClaims(request)?.sub;
       if (!sub) return appSyncError('UnauthorizedException', 'Unauthorized', 401);
-      return HttpResponse.json({ data: { me: mockMe(sub) } });
+      return HttpResponse.json({ data: { me: meOf(sub) } });
+    }),
+    api.mutation('UpdateSettings', ({ request, variables }) => {
+      const sub = accessTokenClaims(request)?.sub;
+      if (!sub) return appSyncError('UnauthorizedException', 'Unauthorized', 401);
+      const { input } = variables as { input: UpdateSettingsInput };
+      savedSettings.set(sub, changedSettings(meOf(sub).settings, mockMe(sub).settings, input));
+      return HttpResponse.json({ data: { updateSettings: meOf(sub) } });
     }),
   ];
 }

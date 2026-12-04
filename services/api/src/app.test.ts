@@ -14,7 +14,10 @@ import {
 } from './testing/builders';
 
 function settingsRepository(settings: UserSettings = defaultSettings) {
-  return { get: vi.fn<SettingsRepository['get']>(() => Promise.resolve(settings)) };
+  return {
+    get: vi.fn<SettingsRepository['get']>(() => Promise.resolve(settings)),
+    update: vi.fn<SettingsRepository['update']>(() => Promise.resolve(settings)),
+  };
 }
 
 function clientVersion(version = '1.2.0'): ClientVersionSource {
@@ -116,10 +119,110 @@ describe('Query.me', () => {
   });
 });
 
+describe('Mutation.updateSettings', () => {
+  function updateEvent(input: Record<string, unknown>, identity = cognitoIdentity()) {
+    return appSyncEvent({
+      typeName: 'Mutation',
+      fieldName: 'updateSettings',
+      identity,
+      args: { input },
+    });
+  }
+
+  it('saves the changes of the caller and returns the caller with all settings', async () => {
+    const updated = settingsWithDefaults({ timeZone: 'America/New_York' });
+    const settings = settingsRepository(updated);
+    const { handler } = setup({ settings });
+
+    const me = await handler(
+      updateEvent({ timeZone: 'America/New_York', dictationLanguage: 'en-US' }),
+      lambdaContext(),
+    );
+
+    expect(settings.update).toHaveBeenCalledExactlyOnceWith(userId, {
+      timeZone: 'America/New_York',
+      dictationLanguage: 'en-US',
+    });
+    expect(me).toMatchObject({
+      id: userId,
+      minimumClientVersion: '1.2.0',
+      settings: { timeZone: 'America/New_York', dictationLanguage: 'pl-PL' },
+    });
+  });
+
+  it('passes null on, which returns the field to its default, and leaves out omitted fields', async () => {
+    const settings = settingsRepository();
+    const { handler } = setup({ settings });
+
+    await handler(updateEvent({ timeZone: null }), lambdaContext());
+
+    expect(settings.update).toHaveBeenCalledExactlyOnceWith(userId, { timeZone: null });
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ['an unknown time zone', { timeZone: 'Europe/Atlantis' }, 'timeZone'],
+    ['a time zone given as an offset', { timeZone: '+01:00' }, 'timeZone'],
+    [
+      'a language Transcribe is not set up for',
+      { dictationLanguage: 'en-GB' },
+      'dictationLanguage',
+    ],
+  ])('rejects %s as ValidationFailed without saving', async (_case, input, field) => {
+    const settings = settingsRepository();
+    const { handler, log } = setup({ settings });
+
+    const error = await rejection(handler(updateEvent(input), lambdaContext()));
+
+    expect(error.name).toBe('ValidationFailed');
+    expect(error.message).toBe(`The value of ${field} is not valid.`);
+    expect(settings.update).not.toHaveBeenCalled();
+    expect(JSON.stringify(log.entries)).not.toContain(String(Object.values(input)[0]));
+  });
+
+  it('accepts every time zone the runtime offers to the clients', async () => {
+    const settings = settingsRepository();
+    const { handler } = setup({ settings });
+
+    for (const timeZone of Intl.supportedValuesOf('timeZone')) {
+      await handler(updateEvent({ timeZone }), lambdaContext());
+    }
+
+    expect(settings.update).toHaveBeenCalledTimes(Intl.supportedValuesOf('timeZone').length);
+  });
+
+  it('changes only the settings of the caller', async () => {
+    const settings = settingsRepository();
+    const { handler } = setup({ settings });
+
+    await handler(
+      updateEvent({ timeZone: 'Europe/London' }, cognitoIdentity('other-user')),
+      lambdaContext(),
+    );
+
+    expect(settings.update).toHaveBeenCalledExactlyOnceWith('other-user', {
+      timeZone: 'Europe/London',
+    });
+  });
+
+  it('rejects a caller without a Cognito identity as Unauthorized', async () => {
+    const settings = settingsRepository();
+    const { handler } = setup({ settings });
+
+    const error = await rejection(
+      handler(updateEvent({ timeZone: 'Europe/London' }, null), lambdaContext()),
+    );
+
+    expect(error.name).toBe('Unauthorized');
+    expect(settings.update).not.toHaveBeenCalled();
+  });
+});
+
 describe('errors', () => {
   it('reach the client as InternalFailure without internal details', async () => {
     const failure = new Error('ResourceNotFoundException: table talktally-dev-main');
-    const { handler } = setup({ settings: { get: () => Promise.reject(failure) } });
+    const { handler } = setup({
+      settings: { ...settingsRepository(), get: () => Promise.reject(failure) },
+    });
 
     const error = await rejection(handler(appSyncEvent(), lambdaContext()));
 
@@ -129,7 +232,9 @@ describe('errors', () => {
 
   it('are logged with the field and the original error', async () => {
     const failure = new Error('ResourceNotFoundException: table talktally-dev-main');
-    const { handler, log } = setup({ settings: { get: () => Promise.reject(failure) } });
+    const { handler, log } = setup({
+      settings: { ...settingsRepository(), get: () => Promise.reject(failure) },
+    });
 
     await rejection(handler(appSyncEvent(), lambdaContext()));
 
