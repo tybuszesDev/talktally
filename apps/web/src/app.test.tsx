@@ -3,6 +3,7 @@ import {
   appSyncError,
   createMockHandlers,
   mockClientConfig,
+  mockMe,
   mockTotpCode,
   mockUsers,
 } from '@talktally/client/mocks';
@@ -10,6 +11,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { graphql } from 'msw/graphql';
+import { delay } from 'msw';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -200,6 +202,35 @@ describe('dictation settings', () => {
 
     cleanup();
     renderApp('/');
+    expect(await selectValue('Time zone')).toBe('America/New_York');
+    expect(await selectValue('Dictation language')).toBe('en-US');
+  });
+
+  it('saves overlapping changes in the order they were made', async () => {
+    // The first save answers late, after the second change was made.
+    const saved = { ...mockMe('mock-owner').settings };
+    const { promise: firstDone, resolve: firstAnswered } = Promise.withResolvers<undefined>();
+    server.use(
+      api.mutation('UpdateSettings', async ({ variables }) => {
+        const { input } = variables as { input: Partial<typeof saved> };
+        Object.assign(saved, input);
+        const me = { ...mockMe('mock-owner'), settings: { ...saved } };
+        if (input.timeZone !== undefined) {
+          await delay(200);
+          firstAnswered(undefined);
+        }
+        return HttpResponse.json({ data: { updateSettings: me } });
+      }),
+    );
+    renderApp('/sign-in');
+    const user = await signInAs(mockUsers.signedIn);
+
+    await user.selectOptions(await screen.findByLabelText('Time zone'), 'America/New_York');
+    await user.selectOptions(screen.getByLabelText('Dictation language'), 'en-US');
+    await firstDone;
+    expect(await screen.findByText('Saved')).toBeDefined();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
     expect(await selectValue('Time zone')).toBe('America/New_York');
     expect(await selectValue('Dictation language')).toBe('en-US');
   });

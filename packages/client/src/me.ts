@@ -71,12 +71,18 @@ export async function updateSettings(input: SettingsChanges): Promise<Me> {
   return me;
 }
 
-/** Saves settings changes; the cached `me` then holds the saved settings. */
+/**
+ * Saves settings changes; the cached `me` then holds the saved settings. Saves run one after
+ * another in the order they were made, so the last change is stored and cached last.
+ */
 export function useUpdateSettings() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: updateSettings,
-    onSuccess: (me) => {
+    scope: { id: 'settings' },
+    onSuccess: async (me) => {
+      // A `me` fetch started before the save could answer later with the old settings.
+      await queryClient.cancelQueries({ queryKey: meQueryKey });
       queryClient.setQueryData(meQueryKey, me);
     },
   });
