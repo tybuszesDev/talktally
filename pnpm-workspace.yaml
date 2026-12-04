@@ -34,6 +34,12 @@ catalog:
   '@testing-library/user-event': ^14.6.1
   '@playwright/test': ^1.65.1
   '@axe-core/playwright': ^4.14.1
+  # Error reporting (ADR-0015), released together by Sentry: keep them on one version. The
+  # bundler plugin uploads source maps with the `sentry` CLI, which is FSL-1.1-Apache-2.0 (not
+  # MIT). The owner accepted it for this build-time tool in F-26a (#141); it never ships in a bundle.
+  '@sentry/core': ^11.21.0
+  '@sentry/react': ^11.21.0
+  '@sentry/bundler-plugins': ^11.21.0
 
 # Supply-chain protection (ADR-0017): install only versions published at least 3 days ago.
 minimumReleaseAge: 4320

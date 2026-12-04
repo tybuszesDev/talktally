@@ -9,11 +9,21 @@ locals {
   web_url        = "https://${local.web_domain}"
   capture_domain = "capture.${local.environment}.${local.app_domain}"
 
+  # Sentry projects of the apps in the EU region of the organization
+  # (ADR-0015). A DSN is public by design: it only lets a client send events to
+  # its project, and every browser that loads the app can read it.
+  sentry_dsns = {
+    web     = "https://0017c57ff25cbde2ea0a94679bc0f405@o4512540168355840.ingest.de.sentry.io/4512540211413072"
+    capture = "https://850b578aa1dac1a291678972101e798b@o4512540168355840.ingest.de.sentry.io/4512540211478608"
+  }
+
   # Amplify signs in against the Cognito endpoint of the region and sends
-  # GraphQL requests to AppSync. Both apps call only these.
+  # GraphQL requests to AppSync; Sentry receives error reports at the ingest
+  # host of the organization. Both apps call only these.
   app_connect_sources = [
     "https://cognito-idp.${data.aws_region.current.region}.amazonaws.com",
     regex("^https://[^/]+", aws_appsync_graphql_api.main.uris["GRAPHQL"]),
+    "https://o4512540168355840.ingest.de.sentry.io",
   ]
 
   # Runtime configuration of each app (config.json, read by its src/config.ts).
@@ -23,6 +33,10 @@ locals {
       userPoolId       = aws_cognito_user_pool.users.id
       userPoolClientId = aws_cognito_user_pool_client.app[app].id
       graphqlUrl       = aws_appsync_graphql_api.main.uris["GRAPHQL"]
+      errorReporting = {
+        dsn         = local.sentry_dsns[app]
+        environment = local.environment
+      }
     }
   }
 }

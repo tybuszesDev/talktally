@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "catalog:",
+    "@sentry/react": "catalog:",
     "@talktally/client": "workspace:*",
     "@talktally/design-tokens": "workspace:*",
     "@talktally/domain": "workspace:*",

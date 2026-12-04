@@ -1,10 +1,19 @@
 import './index.css';
 
-import { configureClient, createQueryClient, type ClientConfig } from '@talktally/client';
+import * as Sentry from '@sentry/react';
+import {
+  configureClient,
+  createQueryClient,
+  createTestError,
+  errorReportingOptions,
+  isTestErrorRequested,
+  type ClientConfig,
+} from '@talktally/client';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './app';
+import { appVersion } from './app-version';
 import { loadConfig } from './config';
 import { startupErrorMessage } from './messages';
 
@@ -19,7 +28,21 @@ async function resolveConfig(): Promise<ClientConfig> {
 
 const element = document.getElementById('root');
 if (!element) throw new Error('Missing #root element in index.html');
-const root = createRoot(element);
+// React 19 hands render errors to these handlers; Sentry reports them once it is initialized
+// (ADR-0015). The callback keeps React's default logging to the console.
+// https://docs.sentry.io/platforms/javascript/guides/react/#capture-react-errors-react-19
+const sentryReactErrorHandler = Sentry.reactErrorHandler((error: unknown) => {
+  console.error(error);
+});
+// React types `componentStack` as optional, Sentry's ErrorInfo as `string | null`.
+function reportReactError(error: unknown, errorInfo: { componentStack?: string | undefined }) {
+  sentryReactErrorHandler(error, { componentStack: errorInfo.componentStack ?? null });
+}
+const root = createRoot(element, {
+  onUncaughtError: reportReactError,
+  onCaughtError: reportReactError,
+  onRecoverableError: reportReactError,
+});
 root.render(
   <p role="status" className="text-text-muted px-6 py-24 text-center text-sm">
     Loading…
@@ -27,7 +50,17 @@ root.render(
 );
 
 try {
-  configureClient(await resolveConfig());
+  const config = await resolveConfig();
+  if (config.errorReporting) {
+    Sentry.init(errorReportingOptions(config.errorReporting, appVersion));
+    if (isTestErrorRequested(config.errorReporting, window.location.search)) {
+      // Uncaught on purpose: Sentry's global error handler must report it.
+      setTimeout(() => {
+        throw createTestError();
+      }, 0);
+    }
+  }
+  configureClient(config);
   root.render(
     <StrictMode>
       <App queryClient={createQueryClient()} />
