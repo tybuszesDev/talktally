@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/tybuszesDev/talktally/compare/v0.13.0...v0.13.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **graphql-schema:** keep comments out of enum bodies for AppSync ([#153](https://github.com/tybuszesDev/talktally/issues/153)) ([d364741](https://github.com/tybuszesDev/talktally/commit/d3647410f9d565dfdb476caf370f7ecf8c250ddc))
+
 ## [0.13.0](https://github.com/tybuszesDev/talktally/compare/v0.12.0...v0.13.0) (2026-12-12)
 
 
