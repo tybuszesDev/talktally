@@ -1,9 +1,8 @@
-import { ApiError, useUpdateSettings, type Me } from '@talktally/client';
+import { ApiError, languageName, useUpdateSettings, type Me } from '@talktally/client';
 import { dictationLanguages } from '@talktally/domain';
 
 import { SelectField } from '#components/select-field';
 
-import { languageName } from '../language-name';
 import { settingsSaveFailedMessage } from '../messages';
 
 /**

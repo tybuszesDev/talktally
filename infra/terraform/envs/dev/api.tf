@@ -325,3 +325,37 @@ resource "aws_appsync_resolver" "lambda" {
   kind        = "UNIT"
   data_source = aws_appsync_datasource.api.name
 }
+
+# Fields resolved by AppSync itself (runtime APPSYNC_JS, data source NONE),
+# as "Type.field" => code in packages/graphql-schema/resolvers. The change
+# signals of ADR-0018 need no Lambda: publishChange returns its input, and
+# onChange only checks that the caller subscribes to their own signals.
+locals {
+  api_js_fields = {
+    "Mutation.publishChange" = "publish-change.js"
+    "Subscription.onChange"  = "on-change.js"
+  }
+}
+
+resource "aws_appsync_datasource" "none" {
+  api_id      = aws_appsync_graphql_api.main.id
+  name        = "none"
+  description = "No data source: the resolver code returns the result itself."
+  type        = "NONE"
+}
+
+resource "aws_appsync_resolver" "js" {
+  for_each = local.api_js_fields
+
+  api_id      = aws_appsync_graphql_api.main.id
+  type        = split(".", each.key)[0]
+  field       = split(".", each.key)[1]
+  kind        = "UNIT"
+  data_source = aws_appsync_datasource.none.name
+  code        = file("${path.module}/../../../../packages/graphql-schema/resolvers/${each.value}")
+
+  runtime {
+    name            = "APPSYNC_JS"
+    runtime_version = "1.0.0"
+  }
+}

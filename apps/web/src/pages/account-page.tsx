@@ -1,6 +1,7 @@
-import { ApiError, signOut, useMe, type Me } from '@talktally/client';
+import { ApiError, signOut, useMe, watchChanges, type Me } from '@talktally/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouteContext } from '@tanstack/react-router';
+import { useEffect } from 'react';
 
 import { Button } from '#components/ui/button';
 
@@ -61,6 +62,14 @@ export function AccountPage() {
   const me = useMe();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+
+  // Changes made on another device reach this page as signals (ADR-0018), once `me` names the
+  // user.
+  const ownerId = me.data?.id;
+  useEffect(
+    () => (ownerId === undefined ? undefined : watchChanges(queryClient, ownerId)),
+    [queryClient, ownerId],
+  );
 
   async function handleSignOut() {
     await signOut();

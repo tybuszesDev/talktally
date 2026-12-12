@@ -274,7 +274,7 @@ How each access pattern is served:
 Notes:
 
 - **Ownership is in the key.** A project item exists only under its owner's `USER#<sub>` partition. Every resolver that receives a `projectId` first reads `USER#<caller>/PROJECT#<projectId>`; if it does not exist, the request fails with `NotFound`. Child items also store `ownerId` for defence in depth.
-- **Signal attributes.** Every item that clients show also stores `ownerId`, `entityType` and `entityId` (and `projectId` below a project), so the change stream can build a signal without reading user content (ADR-0018). The settings item has `entityType` `SETTINGS` and the user's `sub` as `entityId`. Technical items (usage, idempotency) have no `entityType` and give no signal.
+- **Signal attributes.** Every item that clients show also stores `ownerId`, `entityType` and `entityId` (and `projectId` below a project), so the change stream can build a signal without reading user content (ADR-0018). The settings item has `entityType` `SETTINGS` and the user's `sub` as `entityId`. Technical items (usage, idempotency) have no `entityType` and give no signal. `entityType` is a value of the GraphQL enum `EntityType`; a feature that adds an item type clients show adds its value there and its queries to `watchChanges` in `packages/client`.
 - **Sparse indexes** keep "open work items" and "entries waiting for review" cheap: the GSI attributes exist only in those states and are removed on transition.
 - **Applying a change set** is one `TransactWriteItems` call: the entry (operation states), and the affected work items, resources, movements, metrics, metric entries and plan items. The domain function checks the 100-item limit before writing; a larger change set is split into several transactions.
 - Usage and idempotency items use DynamoDB TTL: the attribute `expiresAt` holds the expiry time as a number of epoch seconds. DynamoDB ignores other formats, and items without `expiresAt` never expire ([DynamoDB TTL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/time-to-live-ttl-before-you-start.html)).
@@ -291,6 +291,7 @@ DynamoDB Streams → EventBridge Pipes → event bus → rule → AppSync publis
 ```
 
 - EventBridge can call an AppSync mutation as a rule target, so no custom Lambda is needed for notifications.
+- The pipe copies only the event name and the signal attributes of the new and old image; one rule per event name (`INSERT`, `MODIFY`, `REMOVE`) turns them into `publishChange` with `changeKind` `CREATED`, `UPDATED` or `DELETED`, from the new image or, for `REMOVE`, the old one. ADR-0018 lists the details.
 - Subscription payloads are **signals**, not data: `{ ownerId, projectId, entityType, entityId, changeKind }`. Clients refetch the affected queries through TanStack Query. This keeps the subscription small, avoids leaking fields, and makes missed messages harmless: refetching on reconnect is enough.
 - This amends ADR-0005, where the pipeline itself called the publish mutations.
 
@@ -298,7 +299,7 @@ DynamoDB Streams → EventBridge Pipes → event bus → rule → AppSync publis
 
 The shape of the API, not the final schema. Pagination uses `first` / `after` cursors. `Operation.payload` is `AWSJSON`; clients validate it with the same Zod schemas as the server (`packages/domain`), which avoids a large GraphQL union of payload types.
 
-The implemented part lives in [packages/graphql-schema/schema.graphql](../packages/graphql-schema/schema.graphql) and replaces the draft for those types. So far: `Query.me` with `Me` (`id`, `minimumClientVersion`, `settings`) and the [user settings](#user-settings) except `quotas`, and `Mutation.updateSettings` for the time zone and the dictation language (a field left out stays as it is; `null` returns it to its default). GraphQL has no map type, so `weekdayOverrides` is a list of `{ weekday, minutes }`.
+The implemented part lives in [packages/graphql-schema/schema.graphql](../packages/graphql-schema/schema.graphql) and replaces the draft for those types. So far: `Query.me` with `Me` (`id`, `minimumClientVersion`, `settings`) and the [user settings](#user-settings) except `quotas`, `Mutation.updateSettings` for the time zone and the dictation language (a field left out stays as it is; `null` returns it to its default), and the change signals: `Mutation.publishChange` (IAM), `Subscription.onChange(ownerId)` and `ChangeSignal`, with `EntityType` `SETTINGS` so far. AppSync requires the subscription to return the mutation's type, so both return a nullable `ChangeSignal`. GraphQL has no map type, so `weekdayOverrides` is a list of `{ weekday, minutes }`.
 
 ```graphql
 type Query {

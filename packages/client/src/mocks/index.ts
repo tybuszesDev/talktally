@@ -3,9 +3,11 @@
 // not check SRP proofs: the email decides what happens, and any password is accepted.
 // Cognito JSON protocol: https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/Welcome.html
 import { graphql } from 'msw/graphql';
-import type { RequestHandler } from 'msw';
+import type { RequestHandler, WebSocketHandler } from 'msw';
 import { http, HttpResponse } from 'msw/http';
+import { ws } from 'msw/ws';
 
+import type { ChangeSignal } from '../changes';
 import type { ClientConfig } from '../config';
 import type { MeQuery, UpdateSettingsInput } from '../generated/graphql';
 
@@ -16,6 +18,14 @@ export const mockClientConfig: ClientConfig = {
   userPoolClientId: 'mockclient',
   graphqlUrl: 'https://mock.appsync-api.eu-central-1.amazonaws.com/graphql',
 };
+
+/**
+ * AppSync's real-time endpoint for the mock GraphQL URL. The URL is not on an AppSync host, so
+ * Amplify treats it as a custom domain and connects to the path `/realtime`.
+ */
+function realtimeUrl(config: ClientConfig): string {
+  return `${config.graphqlUrl.replace(/^https:/, 'wss:')}/realtime`;
+}
 
 /** Users of the mock pool, by email. Any other email gets "Incorrect username or password". */
 export const mockUsers = {
@@ -132,12 +142,17 @@ function respondToChallenge(config: ClientConfig, body: CognitoRequest) {
   }
 }
 
-/** Claims of the access token in an Authorization header, or `null` without a token. */
-function accessTokenClaims(request: Request): { sub?: string } | null {
-  const payload = request.headers.get('authorization')?.split('.')[1];
+/** Claims of an access token, or `null` without a token. */
+function tokenClaims(token: string | null | undefined): { sub?: string } | null {
+  const payload = token?.split('.')[1];
   if (!payload) return null;
   const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
   return JSON.parse(json) as { sub?: string };
+}
+
+/** Claims of the access token in an Authorization header, or `null` without a token. */
+function accessTokenClaims(request: Request): { sub?: string } | null {
+  return tokenClaims(request.headers.get('authorization'));
 }
 
 /** What the mocked `me` query returns for the user `sub`. */
@@ -187,9 +202,93 @@ function changedSettings(
   };
 }
 
+/** A message of AppSync's real-time protocol, as far as the mock reads it. */
+interface RealtimeMessage {
+  type: string;
+  id?: string;
+  payload?: { data?: string; extensions?: { authorization?: { Authorization?: string } } };
+}
+
+/** A client of the mock real-time endpoint and the ID of one of its subscriptions. */
+interface Subscriber {
+  client: { send(data: string): void };
+  id: string;
+}
+
+/**
+ * AppSync's real-time endpoint (ADR-0018), as Amplify speaks to it: a WebSocket with the
+ * `connection_init` / `start` / `data` / `stop` messages of
+ * https://docs.aws.amazon.com/appsync/latest/devguide/real-time-websocket-client.html. As in
+ * AppSync, a user may subscribe only to their own signals.
+ */
+function createRealtimeHandler(config: ClientConfig) {
+  const subscribers = new Map<string, Set<Subscriber>>();
+  const handler = ws.link(realtimeUrl(config)).addEventListener('connection', ({ client }) => {
+    const own = new Set<Subscriber>();
+    const send = (message: unknown) => {
+      client.send(JSON.stringify(message));
+    };
+    // Like AppSync, a keep-alive every minute: Amplify reports a missed one after 65 seconds and
+    // closes the connection after the `connectionTimeoutMs` of the acknowledgement. Unreferenced,
+    // so an open mock connection never keeps a test process alive.
+    const keepAlive = setInterval(() => {
+      send({ type: 'ka' });
+    }, 60_000) as unknown as { unref?: () => void };
+    keepAlive.unref?.();
+    client.addEventListener('message', (event) => {
+      if (typeof event.data !== 'string') return;
+      const message = JSON.parse(event.data) as RealtimeMessage;
+      const id = message.id ?? '';
+      if (message.type === 'connection_init') {
+        send({ type: 'connection_ack', payload: { connectionTimeoutMs: 300_000 } });
+      } else if (message.type === 'start') {
+        const { variables } = JSON.parse(message.payload?.data ?? '{}') as {
+          variables?: { ownerId?: string };
+        };
+        const sub = tokenClaims(message.payload?.extensions?.authorization?.Authorization)?.sub;
+        if (!sub || variables?.ownerId !== sub) {
+          send({
+            type: 'error',
+            id,
+            payload: { errors: [{ errorType: 'Unauthorized', message: 'Not Authorized' }] },
+          });
+          return;
+        }
+        const subscriber = { client, id };
+        own.add(subscriber);
+        subscribers.set(sub, (subscribers.get(sub) ?? new Set()).add(subscriber));
+        send({ type: 'start_ack', id });
+      } else if (message.type === 'stop') {
+        for (const subscriber of own) {
+          if (subscriber.id !== id) continue;
+          own.delete(subscriber);
+          for (const set of subscribers.values()) set.delete(subscriber);
+        }
+        send({ type: 'complete', id });
+      }
+    });
+    client.addEventListener('close', () => {
+      clearInterval(keepAlive as unknown as number);
+      for (const set of subscribers.values()) for (const subscriber of own) set.delete(subscriber);
+    });
+  });
+
+  /** Sends the signal to the subscriptions of its owner, as publishChange does. */
+  function publish(signal: ChangeSignal): void {
+    for (const { client, id } of subscribers.get(signal.ownerId) ?? []) {
+      client.send(JSON.stringify({ type: 'data', id, payload: { data: { onChange: signal } } }));
+    }
+  }
+
+  return { handler, publish };
+}
+
 /** Request handlers for the Cognito user pool and the AppSync API of `config`. */
-export function createMockHandlers(config: ClientConfig = mockClientConfig): RequestHandler[] {
+export function createMockHandlers(
+  config: ClientConfig = mockClientConfig,
+): (RequestHandler | WebSocketHandler)[] {
   const api = graphql.link(config.graphqlUrl);
+  const realtime = createRealtimeHandler(config);
   // Settings saved through the mock, by user; they last as long as these handlers.
   const savedSettings = new Map<string, MockSettings>();
   const meOf = (sub: string): MeQuery['me'] => {
@@ -242,7 +341,16 @@ export function createMockHandlers(config: ClientConfig = mockClientConfig): Req
       if (!sub) return appSyncError('UnauthorizedException', 'Unauthorized', 401);
       const { input } = variables as { input: UpdateSettingsInput };
       savedSettings.set(sub, changedSettings(meOf(sub).settings, mockMe(sub).settings, input));
+      // In AppSync the signal follows through the change stream; here it is sent at once.
+      realtime.publish({
+        ownerId: sub,
+        projectId: null,
+        entityType: 'SETTINGS',
+        entityId: sub,
+        changeKind: 'UPDATED',
+      });
       return HttpResponse.json({ data: { updateSettings: meOf(sub) } });
     }),
+    realtime.handler,
   ];
 }

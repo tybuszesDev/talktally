@@ -4,6 +4,8 @@ import {
   isClientOutdated,
   signOut,
   useMe,
+  watchChanges,
+  type Me,
   type Session,
 } from '@talktally/client';
 import {
@@ -13,6 +15,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
+import { useEffect } from 'react';
 
 import { appVersion } from './app-version';
 import { Button } from './components/button';
@@ -56,6 +59,16 @@ function Problem({
 }
 
 /**
+ * The home screen of a build that may be used. Only then does the app listen for change signals
+ * (ADR-0018), which keep `me` current when the settings change on another device.
+ */
+function Home({ me, email, onSignOut }: { me: Me; email: string; onSignOut: () => void }) {
+  const queryClient = useQueryClient();
+  useEffect(() => watchChanges(queryClient, me.id), [queryClient, me.id]);
+  return <HomeScreen email={email} settings={me.settings} onSignOut={onSignOut} />;
+}
+
+/**
  * The signed-in part: `me` tells whether this build may still be used. Until it answers, nothing
  * else shows, so an outdated app never reaches the API with other requests.
  */
@@ -83,7 +96,7 @@ function SignedIn({ session, onSignOut }: { session: Session; onSignOut: () => v
   if (isClientOutdated(appVersion, me.data.minimumClientVersion)) {
     return <UpdateRequiredScreen version={appVersion} />;
   }
-  return <HomeScreen email={session.email} onSignOut={onSignOut} />;
+  return <Home me={me.data} email={session.email} onSignOut={onSignOut} />;
 }
 
 // The session, checked once at startup and again after each sign-in or sign-out. A failed check

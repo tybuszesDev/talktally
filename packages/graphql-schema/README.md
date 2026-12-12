@@ -11,6 +11,7 @@ The GraphQL API contract between the AppSync API and the clients ([ADR-0005](../
 | `codegen.ts` | GraphQL Code Generator configuration. |
 | `src/generated/types.ts` | Generated TypeScript types of every schema type, exported from the package. Never edit by hand. |
 | `scripts/check-breaking-changes.ts` | The breaking-change check, run by the pull request check `GraphQL schema`. |
+| `resolvers/*.js` | Resolvers that AppSync runs itself (runtime APPSYNC_JS, data source NONE): `publishChange` and `onChange` of the change signals ([ADR-0018](../../docs/adr/0018-change-notifications-through-the-event-bus.md)). Terraform deploys each file as it is, so they are plain JavaScript, type-checked from JSDoc (`@ts-check`) and tested in `resolvers.test.ts`. `@aws-appsync/utils` provides only their types; AppSync provides `util` at run time. |
 
 ## Rules
 
