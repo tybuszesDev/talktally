@@ -9,8 +9,11 @@
 import { util } from '@aws-appsync/utils';
 
 /**
- * @typedef {import('../src/generated/types').ChangeSignalInput} ChangeSignalInput
- * @typedef {import('../src/generated/types').ChangeSignal} ChangeSignal
+ * `ChangeSignalInput` and `ChangeSignal` of the schema, declared here: AppSync type-checks this
+ * file with only @aws-appsync/utils available, so a type import of another module fails (#155).
+ * resolvers.test.ts checks them against the generated types.
+ * @typedef {{ ownerId: string, projectId?: string | null, entityType: string, entityId: string, changeKind: string }} ChangeSignalInput
+ * @typedef {{ ownerId: string, projectId: string | null, entityType: string, entityId: string, changeKind: string }} ChangeSignal
  */
 
 /**
