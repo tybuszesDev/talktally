@@ -144,16 +144,34 @@ describe('Mutation.publishChange', () => {
 // AppSync type-checks resolver code under `@ts-check` with only @aws-appsync/utils available, and
 // rejects a resolver that names any other module, even in a JSDoc type import (#155).
 describe('resolver files', () => {
+  /** Every module a source names: imports with bindings, side-effect imports, `import(...)` types. */
+  function namedModules(source: string): string[] {
+    return [
+      ...source.matchAll(
+        /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\bfrom\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]/g,
+      ),
+    ].map((match) => match[1] ?? match[2] ?? match[3] ?? '');
+  }
+
+  it('finds every form of module reference', () => {
+    expect(
+      namedModules(`
+        import { util } from '@aws-appsync/utils';
+        import './helper.js';
+        /** @typedef {import('../src/generated/types').A} A */
+        /** @typedef {import ( "../types" ).B} B */
+      `),
+    ).toEqual(['@aws-appsync/utils', './helper.js', '../src/generated/types', '../types']);
+  });
+
   it('name no module other than @aws-appsync/utils', () => {
     const directory = new URL('.', import.meta.url);
     const modules = readdirSync(directory)
       .filter((file) => file.endsWith('.js'))
       .flatMap((file) =>
-        [
-          ...readFileSync(new URL(file, directory), 'utf8').matchAll(
-            /import\(\s*['"]([^'"]+)['"]\s*\)|from\s+['"]([^'"]+)['"]/g,
-          ),
-        ].map((match) => `${file}: ${match[1] ?? match[2] ?? ''}`),
+        namedModules(readFileSync(new URL(file, directory), 'utf8')).map(
+          (module) => `${file}: ${module}`,
+        ),
       );
 
     expect(modules.filter((module) => !module.endsWith(': @aws-appsync/utils'))).toEqual([]);
