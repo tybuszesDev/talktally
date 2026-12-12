@@ -9,6 +9,20 @@ type Query {
   me: Me! @aws_cognito_user_pools
 }
 
+type Mutation {
+  # Changes the signed-in user's settings and returns the user with all settings. A field left
+  # out of the input stays as it is; a field set to null returns to its default.
+  updateSettings(input: UpdateSettingsInput!): Me! @aws_cognito_user_pools
+}
+
+# The settings a user can change so far; the other fields are added with their screens.
+input UpdateSettingsInput {
+  # An IANA time zone name that the API knows, for example `Europe/Warsaw`.
+  timeZone: String
+  # One of the dictation languages of packages/domain, for example `pl-PL`.
+  dictationLanguage: String
+}
+
 type Me @aws_cognito_user_pools {
   # The Cognito `sub` of the user.
   id: ID!

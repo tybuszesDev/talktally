@@ -1,6 +1,8 @@
 export { productName, productTagline } from './product';
 export {
   defaultSettings,
+  dictationLanguages,
+  isDictationLanguage,
   settingsWithDefaults,
   userSettingsSchema,
   weekdays,
@@ -8,6 +10,7 @@ export {
 } from './settings';
 export type {
   DailyCapacity,
+  DictationLanguage,
   SettingsOverrides,
   UserSettings,
   Weekday,

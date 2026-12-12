@@ -1,12 +1,12 @@
 import { graphql } from 'msw/graphql';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from './api';
 import { signIn, signOut } from './auth';
 import { configureClient } from './config';
-import { fetchMe } from './me';
+import { fetchMe, updateSettings } from './me';
 import { appSyncError, createMockHandlers, mockClientConfig, mockUsers } from './mocks';
 
 const server = setupServer(...createMockHandlers());
@@ -84,5 +84,49 @@ describe('fetchMe', () => {
     await signIn(mockUsers.signedIn, 'any password');
     server.use(http.post(mockClientConfig.graphqlUrl, () => HttpResponse.error()));
     expect((await apiErrorOf(fetchMe())).errorType).toBe('NetworkError');
+  });
+});
+
+describe('updateSettings', () => {
+  // Fresh handlers, so the settings saved here never reach other tests.
+  beforeEach(() => {
+    server.use(...createMockHandlers());
+  });
+
+  it('saves the changes and returns the user with all settings', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+
+    const me = await updateSettings({ timeZone: 'America/New_York', dictationLanguage: 'en-US' });
+
+    expect(me.id).toBe('mock-owner');
+    expect(me.settings).toMatchObject({ timeZone: 'America/New_York', dictationLanguage: 'en-US' });
+    expect((await fetchMe()).settings.timeZone).toBe('America/New_York');
+  });
+
+  it('returns a field set to null to its default and keeps the omitted ones', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    await updateSettings({ timeZone: 'Asia/Tokyo', dictationLanguage: 'en-US' });
+
+    const me = await updateSettings({ timeZone: null });
+
+    expect(me.settings).toMatchObject({ timeZone: 'Europe/Warsaw', dictationLanguage: 'en-US' });
+  });
+
+  it('passes a rejected value on as ValidationFailed', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    server.use(
+      api.mutation('UpdateSettings', () =>
+        appSyncError('ValidationFailed', 'The value of timeZone is not valid.'),
+      ),
+    );
+
+    const error = await apiErrorOf(updateSettings({ timeZone: 'Europe/Atlantis' }));
+
+    expect(error.errorType).toBe('ValidationFailed');
+  });
+
+  it('is unauthorized without a session', async () => {
+    const error = await apiErrorOf(updateSettings({ timeZone: 'Asia/Tokyo' }));
+    expect(error.isUnauthorized).toBe(true);
   });
 });

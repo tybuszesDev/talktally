@@ -3,8 +3,13 @@
 import { randomUUID } from 'node:crypto';
 
 import { defaultSettings } from '@talktally/domain';
-import { CreateTableCommand, DeleteTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  ConditionalCheckFailedException,
+  CreateTableCommand,
+  DeleteTableCommand,
+  DynamoDBClient,
+} from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { StoredItemError } from '../errors';
@@ -94,5 +99,73 @@ describe('settings repository on DynamoDB Local', () => {
     await store({ ...storedSettingsItem(owner), schemaVersion: 2 });
 
     await expect(repository.get(owner)).rejects.toThrow(StoredItemError);
+  });
+});
+
+describe('settings update on DynamoDB Local', () => {
+  async function storedItem(owner: string): Promise<Record<string, unknown> | undefined> {
+    const { Item } = await documentClient.send(
+      new GetCommand({ TableName: tableName, Key: { PK: `USER#${owner}`, SK: 'SETTINGS' } }),
+    );
+    return Item;
+  }
+
+  it('creates the item on the first change, with the signal attributes of the stream', async () => {
+    const owner = randomUUID();
+
+    const settings = await repository.update(owner, { timeZone: 'Europe/London' });
+
+    expect(settings).toEqual({ ...defaultSettings, timeZone: 'Europe/London' });
+    expect(await storedItem(owner)).toEqual({
+      PK: `USER#${owner}`,
+      SK: 'SETTINGS',
+      schemaVersion: 1,
+      ownerId: owner,
+      entityType: 'SETTINGS',
+      entityId: owner,
+      timeZone: 'Europe/London',
+    });
+  });
+
+  it('sets the given fields, removes the null ones and keeps the omitted ones', async () => {
+    const owner = randomUUID();
+    await store(
+      storedSettingsItem(owner, {
+        timeZone: 'Europe/London',
+        dictationLanguage: 'en-US',
+        autoApplyThreshold: 0.7,
+      }),
+    );
+
+    const settings = await repository.update(owner, {
+      timeZone: null,
+      dictationLanguage: 'pl-PL',
+    });
+
+    expect(settings).toEqual({
+      ...defaultSettings,
+      dictationLanguage: 'pl-PL',
+      autoApplyThreshold: 0.7,
+    });
+    expect(await storedItem(owner)).not.toHaveProperty('timeZone');
+  });
+
+  it("never changes another user's settings", async () => {
+    const owner = randomUUID();
+    const other = randomUUID();
+    await store(storedSettingsItem(other, { timeZone: 'Asia/Tokyo' }));
+
+    await repository.update(owner, { timeZone: 'Europe/London' });
+
+    await expect(repository.get(other)).resolves.toMatchObject({ timeZone: 'Asia/Tokyo' });
+  });
+
+  it('refuses to overwrite an item of another schema version (ADR-0020)', async () => {
+    const owner = randomUUID();
+    await store({ ...storedSettingsItem(owner), schemaVersion: 2 });
+
+    await expect(repository.update(owner, { timeZone: 'Europe/London' })).rejects.toThrow(
+      ConditionalCheckFailedException,
+    );
   });
 });

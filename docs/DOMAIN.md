@@ -24,13 +24,13 @@ Each entity has a Zod schema in `packages/domain`, which also checks the rules l
 |---|---|---|
 | `userId` | string | Cognito `sub` |
 | `timeZone` | string | IANA name, default `Europe/Warsaw` |
-| `dictationLanguage` | string | default `pl-PL` |
+| `dictationLanguage` | string | default `pl-PL`; one of `dictationLanguages` in `packages/domain` (`pl-PL`, `en-US`), the languages the voice pipeline is set up for |
 | `autoApplyThreshold` | decimal | default `0.85` |
 | `dailyCapacity` | object | `{ defaultMinutes, weekdayOverrides }`; see below |
 | `activeProjectId` | ID? | project preselected on mobile |
 | `quotas` | object | see [Quotas](#quotas) |
 
-The defaults live in `defaultSettings` in `packages/domain`; `userSettingsSchema` checks complete settings (the time zone and language by shape only). The settings item stores only the fields the user has set, plus `schemaVersion` (ADR-0020); readers fill in the rest from the defaults, so a changed default reaches every user who never set that field.
+The defaults live in `defaultSettings` in `packages/domain`; `userSettingsSchema` checks complete settings (the time zone and language by shape only). `updateSettings` also rejects a time zone the runtime does not know and a language outside `dictationLanguages`. The settings item stores only the fields the user has set, plus `schemaVersion` (ADR-0020); readers fill in the rest from the defaults, so a changed default reaches every user who never set that field.
 
 **Daily capacity** is the time available for planned work.
 
@@ -274,6 +274,7 @@ How each access pattern is served:
 Notes:
 
 - **Ownership is in the key.** A project item exists only under its owner's `USER#<sub>` partition. Every resolver that receives a `projectId` first reads `USER#<caller>/PROJECT#<projectId>`; if it does not exist, the request fails with `NotFound`. Child items also store `ownerId` for defence in depth.
+- **Signal attributes.** Every item that clients show also stores `ownerId`, `entityType` and `entityId` (and `projectId` below a project), so the change stream can build a signal without reading user content (ADR-0018). The settings item has `entityType` `SETTINGS` and the user's `sub` as `entityId`. Technical items (usage, idempotency) have no `entityType` and give no signal.
 - **Sparse indexes** keep "open work items" and "entries waiting for review" cheap: the GSI attributes exist only in those states and are removed on transition.
 - **Applying a change set** is one `TransactWriteItems` call: the entry (operation states), and the affected work items, resources, movements, metrics, metric entries and plan items. The domain function checks the 100-item limit before writing; a larger change set is split into several transactions.
 - Usage and idempotency items use DynamoDB TTL: the attribute `expiresAt` holds the expiry time as a number of epoch seconds. DynamoDB ignores other formats, and items without `expiresAt` never expire ([DynamoDB TTL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/time-to-live-ttl-before-you-start.html)).
@@ -297,7 +298,7 @@ DynamoDB Streams → EventBridge Pipes → event bus → rule → AppSync publis
 
 The shape of the API, not the final schema. Pagination uses `first` / `after` cursors. `Operation.payload` is `AWSJSON`; clients validate it with the same Zod schemas as the server (`packages/domain`), which avoids a large GraphQL union of payload types.
 
-The implemented part lives in [packages/graphql-schema/schema.graphql](../packages/graphql-schema/schema.graphql) and replaces the draft for those types. So far: `Query.me` with `Me` (`id`, `minimumClientVersion`, `settings`) and the [user settings](#user-settings) except `quotas`. GraphQL has no map type, so `weekdayOverrides` is a list of `{ weekday, minutes }`.
+The implemented part lives in [packages/graphql-schema/schema.graphql](../packages/graphql-schema/schema.graphql) and replaces the draft for those types. So far: `Query.me` with `Me` (`id`, `minimumClientVersion`, `settings`) and the [user settings](#user-settings) except `quotas`, and `Mutation.updateSettings` for the time zone and the dictation language (a field left out stays as it is; `null` returns it to its default). GraphQL has no map type, so `weekdayOverrides` is a list of `{ weekday, minutes }`.
 
 ```graphql
 type Query {
