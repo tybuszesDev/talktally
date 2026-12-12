@@ -1,8 +1,7 @@
 // watchChanges with a stand-in for the subscription stream, so each message, error and timer is
-// under the test's control. The real WebSocket path (Amplify against the MSW real-time mock) is
-// tested by the apps, which show a change made on another device.
+// under the test's control. changes-realtime.test.ts runs it with the real Amplify client against
+// the MSW real-time mock.
 import { QueryClient } from '@tanstack/react-query';
-import { CONNECTION_STATE_CHANGE, ConnectionState } from 'aws-amplify/api';
 import { Hub } from 'aws-amplify/utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,8 +67,9 @@ function signal(changes: Partial<ChangeSignal> = {}): { data: { onChange: Change
   };
 }
 
-function connectionState(state: ConnectionState) {
-  Hub.dispatch('api', { event: CONNECTION_STATE_CHANGE, data: { connectionState: state } });
+/** What Amplify dispatches when AppSync acknowledges a subscription. */
+function acknowledged(variables: Record<string, unknown>) {
+  Hub.dispatch('api', { event: 'Subscription ack', data: { id: 'subscription', variables } });
 }
 
 function current() {
@@ -114,28 +114,21 @@ describe('watchChanges', () => {
     expect(isStale(queryClient, meQueryKey)).toBe(false);
   });
 
-  it('refetches everything when the connection comes back after an interruption', () => {
+  // A change saved before AppSync acknowledged the subscription sent no signal to this client.
+  it('refetches everything each time AppSync acknowledges the subscription', () => {
     const queryClient = cachedQueries();
     stop = watchChanges(queryClient, owner);
 
-    // The first connection and a late keep-alive are no interruption.
-    connectionState(ConnectionState.Connecting);
-    connectionState(ConnectionState.Connected);
-    connectionState(ConnectionState.ConnectedPendingKeepAlive);
-    connectionState(ConnectionState.Connected);
+    acknowledged({ ownerId: 'mock-someone-else' });
     expect(isStale(queryClient, meQueryKey)).toBe(false);
 
-    connectionState(ConnectionState.ConnectionDisrupted);
-    expect(isStale(queryClient, meQueryKey)).toBe(false);
-    connectionState(ConnectionState.Connecting);
-    connectionState(ConnectionState.Connected);
+    acknowledged({ ownerId: owner });
     expect(isStale(queryClient, meQueryKey)).toBe(true);
   });
 
-  it('starts a failed subscription again after 10 seconds and refetches everything', () => {
+  it('starts a failed subscription again after 10 seconds', () => {
     vi.useFakeTimers();
-    const queryClient = cachedQueries();
-    stop = watchChanges(queryClient, owner);
+    stop = watchChanges(cachedQueries(), owner);
 
     current().observer.error(new Error('Connection failed'));
     vi.advanceTimersByTime(9_999);
@@ -144,7 +137,6 @@ describe('watchChanges', () => {
     vi.advanceTimersByTime(1);
     expect(streams).toHaveLength(2);
     expect(current().variables).toEqual({ ownerId: owner });
-    expect(isStale(queryClient, meQueryKey)).toBe(true);
   });
 
   it('stops: unsubscribes and neither retries nor refetches afterwards', () => {
@@ -156,8 +148,7 @@ describe('watchChanges', () => {
     stopWatching();
     stream.observer.error(new Error('Connection closed'));
     vi.advanceTimersByTime(60_000);
-    connectionState(ConnectionState.ConnectionDisrupted);
-    connectionState(ConnectionState.Connected);
+    acknowledged({ ownerId: owner });
 
     expect(stream.unsubscribe).toHaveBeenCalledOnce();
     expect(streams).toHaveLength(1);

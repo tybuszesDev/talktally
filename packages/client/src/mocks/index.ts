@@ -228,6 +228,13 @@ function createRealtimeHandler(config: ClientConfig) {
     const send = (message: unknown) => {
       client.send(JSON.stringify(message));
     };
+    // Like AppSync, a keep-alive every minute: Amplify reports a missed one after 65 seconds and
+    // closes the connection after the `connectionTimeoutMs` of the acknowledgement. Unreferenced,
+    // so an open mock connection never keeps a test process alive.
+    const keepAlive = setInterval(() => {
+      send({ type: 'ka' });
+    }, 60_000) as unknown as { unref?: () => void };
+    keepAlive.unref?.();
     client.addEventListener('message', (event) => {
       if (typeof event.data !== 'string') return;
       const message = JSON.parse(event.data) as RealtimeMessage;
@@ -261,6 +268,7 @@ function createRealtimeHandler(config: ClientConfig) {
       }
     });
     client.addEventListener('close', () => {
+      clearInterval(keepAlive as unknown as number);
       for (const set of subscribers.values()) for (const subscriber of own) set.delete(subscriber);
     });
   });

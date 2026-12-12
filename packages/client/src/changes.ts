@@ -1,8 +1,7 @@
 // Live change signals (ADR-0018). The onChange subscription tells which of the user's entities
 // changed, never the data itself; the affected queries are then refetched. A missed or repeated
-// signal is harmless: every query is refetched after the connection comes back.
+// signal is harmless: every query is refetched whenever the subscription (re)starts.
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
-import { CONNECTION_STATE_CHANGE, ConnectionState } from 'aws-amplify/api';
 import { Hub } from 'aws-amplify/utils';
 
 import { subscribe } from './api';
@@ -44,11 +43,13 @@ const timers = globalThis as unknown as {
   clearTimeout(timer: unknown): void;
 };
 
-/** Connection states after which signals may have been missed. */
-const disruptedStates: readonly unknown[] = [
-  ConnectionState.ConnectionDisrupted,
-  ConnectionState.ConnectionDisruptedPendingNetwork,
-];
+/**
+ * The Hub event of Amplify when AppSync has acknowledged a subscription: `SUBSCRIPTION_ACK` of
+ * `CONTROL_MSG` in @aws-amplify/api-graphql, which aws-amplify/api does not export. It follows
+ * every start: the first, a restart after a failure, and Amplify's own restart after a reconnect.
+ * changes-realtime.test.ts checks it against the real client.
+ */
+const subscriptionAck = 'Subscription ack';
 
 function refetch(queryClient: QueryClient, queryKeys: readonly QueryKey[]): void {
   for (const queryKey of queryKeys) void queryClient.invalidateQueries({ queryKey });
@@ -58,8 +59,9 @@ function refetch(queryClient: QueryClient, queryKeys: readonly QueryKey[]): void
  * Keeps the cached queries of `ownerId` (the signed-in user's `sub`) up to date with changes made
  * elsewhere, until the returned function is called. A signal marks the queries of its entity
  * stale, which refetches the ones on screen; a type this build does not know yet marks them all.
- * After an interrupted connection comes back, or a failed subscription starts again, every query
- * is refetched.
+ * Each time AppSync acknowledges the subscription, every query is refetched: a change saved
+ * before then, such as between the first fetch and the first subscription or while the
+ * connection was down, sent no signal to this client.
  */
 export function watchChanges(queryClient: QueryClient, ownerId: string): () => void {
   let stopped = false;
@@ -76,24 +78,16 @@ export function watchChanges(queryClient: QueryClient, ownerId: string): () => v
       },
       error: () => {
         if (stopped) return;
-        retry = timers.setTimeout(() => {
-          refetch(queryClient, allQueries);
-          start();
-        }, resubscribeDelayMs);
+        retry = timers.setTimeout(start, resubscribeDelayMs);
       },
     });
   }
 
-  let disrupted = false;
   const stopListening = Hub.listen('api', ({ payload }) => {
-    if (payload.event !== CONNECTION_STATE_CHANGE) return;
-    const state = (payload.data as { connectionState?: unknown } | undefined)?.connectionState;
-    if (disruptedStates.includes(state)) {
-      disrupted = true;
-    } else if (state === ConnectionState.Connected && disrupted) {
-      disrupted = false;
-      refetch(queryClient, allQueries);
-    }
+    if (payload.event !== subscriptionAck) return;
+    const variables = (payload.data as { variables?: { ownerId?: unknown } } | undefined)
+      ?.variables;
+    if (variables?.ownerId === ownerId) refetch(queryClient, allQueries);
   });
 
   start();
