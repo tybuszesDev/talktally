@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.2](https://github.com/tybuszesDev/talktally/compare/v0.13.1...v0.13.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **graphql-schema:** declare the publishChange types without imports ([#156](https://github.com/tybuszesDev/talktally/issues/156)) ([84522c4](https://github.com/tybuszesDev/talktally/commit/84522c4db3e0fe08f73cf938f4bee51d20794965))
+
 ## [0.13.1](https://github.com/tybuszesDev/talktally/compare/v0.13.0...v0.13.1) (2026-12-12)
 
 
