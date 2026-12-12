@@ -2,10 +2,12 @@
 // run time; the npm package only has types, so the tests replace it with the behaviour of the
 // AppSync functions: both throw and end the request.
 // https://docs.aws.amazon.com/appsync/latest/devguide/built-in-util-js.html
-import type { Context } from '@aws-appsync/utils';
-import { describe, expect, it, vi } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
 
-import type { ChangeSignalInput } from '../src/generated/types';
+import type { Context } from '@aws-appsync/utils';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+
+import type { ChangeSignal, ChangeSignalInput } from '../src/generated/types';
 import * as onChange from './on-change.js';
 import * as publishChange from './publish-change.js';
 
@@ -93,6 +95,15 @@ describe('Mutation.publishChange', () => {
     changeKind: 'UPDATED',
   };
 
+  it('declares the signal types of the schema', () => {
+    expectTypeOf<ChangeSignalInput>().toExtend<
+      Parameters<typeof publishChange.request>[0]['args']['input']
+    >();
+    expectTypeOf<keyof ReturnType<typeof publishChange.response>>().toEqualTypeOf<
+      keyof Omit<ChangeSignal, '__typename'>
+    >();
+  });
+
   it('publishes the signal as it is', () => {
     const { payload } = publishChange.request(context({ input: signal }, iamCaller));
 
@@ -127,5 +138,24 @@ describe('Mutation.publishChange', () => {
         expect.objectContaining({ errorType: 'InvalidSignal' }),
       );
     }
+  });
+});
+
+// AppSync type-checks resolver code under `@ts-check` with only @aws-appsync/utils available, and
+// rejects a resolver that names any other module, even in a JSDoc type import (#155).
+describe('resolver files', () => {
+  it('name no module other than @aws-appsync/utils', () => {
+    const directory = new URL('.', import.meta.url);
+    const modules = readdirSync(directory)
+      .filter((file) => file.endsWith('.js'))
+      .flatMap((file) =>
+        [
+          ...readFileSync(new URL(file, directory), 'utf8').matchAll(
+            /import\(\s*['"]([^'"]+)['"]\s*\)|from\s+['"]([^'"]+)['"]/g,
+          ),
+        ].map((match) => `${file}: ${match[1] ?? match[2] ?? ''}`),
+      );
+
+    expect(modules.filter((module) => !module.endsWith(': @aws-appsync/utils'))).toEqual([]);
   });
 });
