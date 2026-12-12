@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/tybuszesDev/talktally/compare/v0.11.0...v0.12.0) (2026-12-12)
+
+
+### Features
+
+* **web:** edit time zone and dictation language in settings ([#147](https://github.com/tybuszesDev/talktally/issues/147)) ([7735966](https://github.com/tybuszesDev/talktally/commit/77359660abbf0ecef43b2700bed4b93af6668f58))
+
 ## [0.11.0](https://github.com/tybuszesDev/talktally/compare/v0.10.0...v0.11.0) (2026-12-04)
 
 
