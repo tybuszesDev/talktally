@@ -17,7 +17,7 @@ The GraphQL API contract between the AppSync API and the clients ([ADR-0005](../
 
 - **Authorization:** every field of `Query`, `Mutation` and `Subscription` names its modes: `@aws_cognito_user_pools` for clients, `@aws_iam` for backend services. A test enforces it. Directives for other modes (`@aws_api_key`, `@aws_oidc`, `@aws_lambda`, the legacy `@aws_auth`) are not declared, so a schema that uses them does not build.
 - **No scalar or directive definitions in `schema.graphql`.** AppSync provides them. A test enforces it.
-- **Comments** use `#`. The schema has no `"""` descriptions yet.
+- **Comments** use `#`. The schema has no `"""` descriptions yet. No comment goes inside an enum body: AppSync reads its words as enum values and rejects the schema, while the local tools accept it (#152). A test enforces it; describe enum values in the comment above the enum.
 - **Evolution** ([ADR-0020](../../docs/adr/0020-schema-evolution-and-backward-compatibility.md)): within a release the schema only grows. A field is removed only after `@deprecated` and a raised `minimumClientVersion`.
 
 ## Changing the schema

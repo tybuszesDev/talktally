@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { buildSchema, Kind, parse, print } from 'graphql';
+import { buildSchema, Kind, parse, print, type EnumTypeDefinitionNode } from 'graphql';
 import { describe, expect, it } from 'vitest';
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -18,6 +18,23 @@ describe('schema.graphql', () => {
 
     expect(kinds).not.toContain(Kind.SCALAR_TYPE_DEFINITION);
     expect(kinds).not.toContain(Kind.DIRECTIVE_DEFINITION);
+  });
+
+  // AppSync's parser reads the words of a `#` comment inside an enum body as enum values and
+  // rejects the schema (#152); graphql-js and the other local tools treat it as a comment.
+  it('has no comments inside enum bodies', () => {
+    const enumsWithComments = parse(contract)
+      .definitions.filter(
+        (definition): definition is EnumTypeDefinitionNode =>
+          definition.kind === Kind.ENUM_TYPE_DEFINITION,
+      )
+      .filter(({ loc }) => {
+        const source = contract.slice(loc?.start, loc?.end);
+        return source.slice(source.indexOf('{')).includes('#');
+      })
+      .map(({ name }) => name.value);
+
+    expect(enumsWithComments).toEqual([]);
   });
 
   it('names the authorization modes of every root field', () => {

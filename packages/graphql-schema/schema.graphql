@@ -48,8 +48,9 @@ input ChangeSignalInput {
 }
 
 # The types of entities that send signals; each feature adds the types it stores (ADR-0020).
+# SETTINGS: the user's settings, with the user's `sub` as `entityId`.
+# No comments inside an enum body: AppSync reads their words as enum values (#152).
 enum EntityType {
-  # The user's settings; `entityId` is the user's `sub`.
   SETTINGS
 }
 
