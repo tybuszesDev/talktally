@@ -24,6 +24,7 @@
     "@graphql-codegen/cli": "^8.0.0",
     "@graphql-codegen/client-preset": "^7.0.1",
     "@talktally/config": "workspace:*",
+    "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
     "graphql": "catalog:",

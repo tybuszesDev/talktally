@@ -55,10 +55,25 @@ function toApiError(thrown: unknown): ApiError {
 
 /**
  * The part of Amplify's client used here. Its own type also covers Amplify Gen 2 data models,
- * which TypeScript cannot compare within its depth limit.
+ * which TypeScript cannot compare within its depth limit. A query or mutation returns a promise,
+ * a subscription a stream.
  */
 interface GraphQLClient {
-  graphql(options: { query: DocumentNode; variables?: Record<string, unknown> }): Promise<unknown>;
+  graphql(options: {
+    query: DocumentNode;
+    variables?: Record<string, unknown>;
+  }): Promise<unknown> | ResultStream<unknown>;
+}
+
+/**
+ * The results of a subscription, as Amplify's Observable delivers them: `{ data }` for each
+ * message, and one error that ends the stream.
+ */
+export interface ResultStream<TResult> {
+  subscribe(observer: {
+    next: (result: { data: TResult }) => void;
+    error: (error: unknown) => void;
+  }): { unsubscribe(): void };
 }
 
 let client: GraphQLClient | undefined;
@@ -70,11 +85,23 @@ export async function request<TResult, TVariables extends Record<string, unknown
 ): Promise<TResult> {
   client ??= generateClient() as GraphQLClient;
   try {
-    const result = await client.graphql(
+    const result = (await client.graphql(
       variables ? { query: document, variables } : { query: document },
-    );
-    return (result as { data: TResult }).data;
+    )) as { data: TResult };
+    return result.data;
   } catch (error) {
     throw toApiError(error);
   }
+}
+
+/**
+ * Starts a subscription over AppSync's real-time WebSocket endpoint, which Amplify derives from
+ * the GraphQL URL. Amplify reconnects an interrupted connection itself.
+ */
+export function subscribe<TResult, TVariables extends Record<string, unknown>>(
+  document: TypedDocumentNode<TResult, TVariables>,
+  variables: TVariables,
+): ResultStream<TResult> {
+  client ??= generateClient() as GraphQLClient;
+  return client.graphql({ query: document, variables }) as ResultStream<TResult>;
 }

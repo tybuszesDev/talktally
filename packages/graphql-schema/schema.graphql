@@ -13,6 +13,50 @@ type Mutation {
   # Changes the signed-in user's settings and returns the user with all settings. A field left
   # out of the input stays as it is; a field set to null returns to its default.
   updateSettings(input: UpdateSettingsInput!): Me! @aws_cognito_user_pools
+
+  # Sends a change signal to the owner's onChange subscriptions. Called only by the EventBridge
+  # rules of the change stream (ADR-0018); clients cannot call it. Resolved in AppSync itself.
+  publishChange(input: ChangeSignalInput!): ChangeSignal @aws_iam
+}
+
+type Subscription {
+  # Signals about changes to the caller's data. `ownerId` must be the caller's own `sub`; any
+  # other value is rejected. Clients refetch the affected queries on each signal (ADR-0018).
+  onChange(ownerId: ID!): ChangeSignal
+    @aws_subscribe(mutations: ["publishChange"])
+    @aws_cognito_user_pools
+}
+
+# What changed, never the data itself: clients refetch it.
+type ChangeSignal @aws_iam @aws_cognito_user_pools {
+  # The Cognito `sub` of the user whose data changed.
+  ownerId: ID!
+  # The project of the changed entity, if it belongs to one.
+  projectId: ID
+  entityType: EntityType!
+  entityId: ID!
+  changeKind: ChangeKind!
+}
+
+input ChangeSignalInput {
+  ownerId: ID!
+  # An empty string, which the rules send for an item without a project, becomes null.
+  projectId: ID
+  entityType: EntityType!
+  entityId: ID!
+  changeKind: ChangeKind!
+}
+
+# The types of entities that send signals; each feature adds the types it stores (ADR-0020).
+enum EntityType {
+  # The user's settings; `entityId` is the user's `sub`.
+  SETTINGS
+}
+
+enum ChangeKind {
+  CREATED
+  UPDATED
+  DELETED
 }
 
 # The settings a user can change so far; the other fields are added with their screens.

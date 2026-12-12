@@ -1,4 +1,10 @@
-import { configureClient, createQueryClient, currentSession, signOut } from '@talktally/client';
+import {
+  configureClient,
+  createQueryClient,
+  currentSession,
+  signOut,
+  updateSettings,
+} from '@talktally/client';
 import {
   appSyncError,
   createMockHandlers,
@@ -130,6 +136,38 @@ describe('sign-in', () => {
 });
 
 describe('signed in', () => {
+  it('shows the time zone and dictation language of dictations', async () => {
+    renderApp();
+    await signInAs(mockUsers.signedIn);
+    expect((await screen.findByTestId('home-time-zone')).textContent).toBe('Europe/Warsaw');
+    expect(screen.getByTestId('home-dictation-language').textContent).toBe('Polish (Poland)');
+  });
+
+  // ADR-0018: a save on the web sends a change signal over AppSync's WebSocket, and the capture
+  // app refetches its settings. The mock sends the signal at once. The subscription starts with
+  // the home screen, so the save repeats until a signal shows the change.
+  it('shows settings changed on another device without a reload', async () => {
+    renderApp();
+    await signInAs(mockUsers.signedIn);
+    expect((await screen.findByTestId('home-time-zone')).textContent).toBe('Europe/Warsaw');
+
+    try {
+      await vi.waitFor(
+        async () => {
+          await updateSettings({ timeZone: 'America/New_York', dictationLanguage: 'en-US' });
+          expect(screen.getByTestId('home-time-zone').textContent).toBe('America/New_York');
+        },
+        { timeout: 10_000, interval: 100 },
+      );
+      expect(screen.getByTestId('home-dictation-language').textContent).toBe(
+        'English (United States)',
+      );
+    } finally {
+      // The mock keeps saved settings for the other tests.
+      await updateSettings({ timeZone: null, dictationLanguage: null });
+    }
+  });
+
   it('signs out and revokes the refresh token', async () => {
     const targets: string[] = [];
     server.events.on('request:start', ({ request }) => {

@@ -10,10 +10,13 @@ export {
   submitTotpCode,
 } from './auth';
 export type { AuthFailure, Session, SignInStep } from './auth';
+export { watchChanges } from './changes';
+export type { ChangeSignal } from './changes';
 export { isClientOutdated } from './client-version';
 export { clientConfigSchema, configureClient } from './config';
 export type { ClientConfig } from './config';
 export { createTestError, errorReportingOptions, isTestErrorRequested } from './error-reporting';
+export { languageName } from './language-name';
 export {
   fetchMe,
   meQueryKey,

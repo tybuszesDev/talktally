@@ -1,4 +1,10 @@
-import { configureClient, createQueryClient, currentSession, signOut } from '@talktally/client';
+import {
+  configureClient,
+  createQueryClient,
+  currentSession,
+  signOut,
+  updateSettings,
+} from '@talktally/client';
 import {
   appSyncError,
   createMockHandlers,
@@ -154,6 +160,29 @@ describe('sign-in', () => {
 });
 
 describe('account', () => {
+  // ADR-0018: a save on another device sends a change signal over AppSync's WebSocket, and the
+  // page refetches the settings. The mock sends the signal at once. The subscription starts once
+  // `me` has loaded, so the save repeats until a signal shows the change.
+  it('shows settings changed on another device without a reload', async () => {
+    renderApp('/sign-in');
+    await signInAs(mockUsers.signedIn);
+    expect(await selectValue('Time zone')).toBe('Europe/Warsaw');
+
+    try {
+      await vi.waitFor(
+        async () => {
+          await updateSettings({ timeZone: 'America/New_York', dictationLanguage: 'en-US' });
+          expect(await selectValue('Time zone')).toBe('America/New_York');
+        },
+        { timeout: 10_000, interval: 100 },
+      );
+      expect(await selectValue('Dictation language')).toBe('en-US');
+    } finally {
+      // The mock keeps saved settings for the other tests.
+      await updateSettings({ timeZone: null, dictationLanguage: null });
+    }
+  });
+
   it('signs out', async () => {
     renderApp('/sign-in');
     const user = await signInAs(mockUsers.signedIn);

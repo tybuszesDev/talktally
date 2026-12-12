@@ -19,11 +19,42 @@ mock_provider "aws" {
     }
   }
 
-  # The outputs read the GraphQL URL from this map; a mock map is empty.
+  # The outputs read the GraphQL URL from this map; a mock map is empty. The
+  # GraphQL host differs from the API ID, as in AWS.
   mock_resource "aws_appsync_graphql_api" {
     defaults = {
-      arn  = "arn:aws:appsync:eu-central-1:123456789012:apis/example"
-      uris = { GRAPHQL = "https://example.appsync-api.eu-central-1.amazonaws.com/graphql" }
+      arn = "arn:aws:appsync:eu-central-1:123456789012:apis/exampleapiid"
+      uris = {
+        GRAPHQL  = "https://example.appsync-api.eu-central-1.amazonaws.com/graphql"
+        REALTIME = "wss://example.appsync-realtime-api.eu-central-1.amazonaws.com/graphql"
+      }
+    }
+  }
+
+  # The pipe, its dead-letter queue and the rule targets check the format of
+  # these ARNs; random mock values fail that check.
+  mock_resource "aws_dynamodb_table" {
+    defaults = {
+      arn        = "arn:aws:dynamodb:eu-central-1:123456789012:table/talktally-dev-main"
+      stream_arn = "arn:aws:dynamodb:eu-central-1:123456789012:table/talktally-dev-main/stream/2026-12-12T00:00:00.000"
+    }
+  }
+
+  mock_resource "aws_cloudwatch_event_bus" {
+    defaults = {
+      arn = "arn:aws:events:eu-central-1:123456789012:event-bus/talktally-dev-events"
+    }
+  }
+
+  mock_resource "aws_sqs_queue" {
+    defaults = {
+      arn = "arn:aws:sqs:eu-central-1:123456789012:talktally-dev-change-signals-dlq"
+    }
+  }
+
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "123456789012"
     }
   }
 
@@ -690,14 +721,14 @@ run "apps_are_hosted_on_dev_subdomains" {
     error_message = "The capture app must have the web app's Content Security Policy."
   }
 
-  # The Content Security Policy lets the app reach only Cognito, AppSync and
-  # the Sentry ingest host.
+  # The Content Security Policy lets the app reach only Cognito, AppSync (with
+  # its real-time endpoint for change signals) and the Sentry ingest host.
   assert {
     condition = strcontains(
       module.web.content_security_policy,
-      "connect-src 'self' https://cognito-idp.eu-central-1.amazonaws.com https://example.appsync-api.eu-central-1.amazonaws.com https://o4512540168355840.ingest.de.sentry.io;",
+      "connect-src 'self' https://cognito-idp.eu-central-1.amazonaws.com https://example.appsync-api.eu-central-1.amazonaws.com wss://example.appsync-realtime-api.eu-central-1.amazonaws.com https://o4512540168355840.ingest.de.sentry.io;",
     )
-    error_message = "The web app may connect only to itself, the Cognito endpoint of the region, the AppSync API and Sentry."
+    error_message = "The web app may connect only to itself, the Cognito endpoint of the region, the AppSync API and its real-time endpoint, and Sentry."
   }
 
   # The Sentry DSNs must point at the ingest host that the CSP allows.
@@ -707,5 +738,297 @@ run "apps_are_hosted_on_dev_subdomains" {
       startswith(dsn, "https://") && strcontains(dsn, "@o4512540168355840.ingest.de.sentry.io/")
     ])
     error_message = "Every Sentry DSN must use the ingest host in connect-src."
+  }
+}
+
+# AppSync resolves the change signal fields itself (ADR-0018).
+run "graphql_api_resolves_change_signals_in_appsync" {
+  command = apply
+
+  assert {
+    condition     = aws_appsync_datasource.none.type == "NONE"
+    error_message = "The change signal fields must use a NONE data source: no Lambda, no table."
+  }
+
+  assert {
+    condition     = keys(aws_appsync_resolver.js) == ["Mutation.publishChange", "Subscription.onChange"]
+    error_message = "Mutation.publishChange and Subscription.onChange must be resolved in AppSync."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, resolver in aws_appsync_resolver.js :
+      "${resolver.type}.${resolver.field}" == key
+      && resolver.kind == "UNIT"
+      && resolver.data_source == aws_appsync_datasource.none.name
+      && resolver.runtime[0].name == "APPSYNC_JS"
+      && resolver.runtime[0].runtime_version == "1.0.0"
+    ])
+    error_message = "Every change signal field must have a JavaScript unit resolver on the NONE data source."
+  }
+
+  # The tested code is the deployed code.
+  assert {
+    condition = (
+      aws_appsync_resolver.js["Mutation.publishChange"].code == file("${path.module}/../../../../packages/graphql-schema/resolvers/publish-change.js")
+      && aws_appsync_resolver.js["Subscription.onChange"].code == file("${path.module}/../../../../packages/graphql-schema/resolvers/on-change.js")
+    )
+    error_message = "The resolvers must deploy the code in packages/graphql-schema/resolvers."
+  }
+}
+
+# Event bus of the environment (ADR-0013).
+run "event_bus_keeps_an_archive" {
+  command = apply
+
+  assert {
+    condition     = aws_cloudwatch_event_bus.main.name == "talktally-dev-events"
+    error_message = "The event bus must be named talktally-dev-events."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_event_archive.main.event_source_arn == aws_cloudwatch_event_bus.main.arn
+      && aws_cloudwatch_event_archive.main.retention_days == 7
+      && aws_cloudwatch_event_archive.main.event_pattern == null
+    )
+    error_message = "The archive must keep every event of the bus for 7 days."
+  }
+}
+
+# The pipe is the only reader of the stream that leaves the table: it must
+# copy nothing but the signal attributes (ADR-0018, ADR-0015).
+run "changes_pipe_copies_only_signal_attributes" {
+  command = apply
+
+  assert {
+    condition = (
+      aws_pipes_pipe.changes.source == aws_dynamodb_table.main.stream_arn
+      && aws_pipes_pipe.changes.target == aws_cloudwatch_event_bus.main.arn
+      && aws_pipes_pipe.changes.role_arn == aws_iam_role.changes_pipe.arn
+    )
+    error_message = "The pipe must read the table stream and put events on the bus with its own role."
+  }
+
+  assert {
+    condition = jsondecode(aws_pipes_pipe.changes.target_parameters[0].input_template) == {
+      version   = 1
+      eventName = "<$.eventName>"
+      newImage = {
+        ownerId    = "<$.dynamodb.NewImage.ownerId.S>"
+        projectId  = "<$.dynamodb.NewImage.projectId.S>"
+        entityType = "<$.dynamodb.NewImage.entityType.S>"
+        entityId   = "<$.dynamodb.NewImage.entityId.S>"
+      }
+      oldImage = {
+        ownerId    = "<$.dynamodb.OldImage.ownerId.S>"
+        projectId  = "<$.dynamodb.OldImage.projectId.S>"
+        entityType = "<$.dynamodb.OldImage.entityType.S>"
+        entityId   = "<$.dynamodb.OldImage.entityId.S>"
+      }
+    }
+    error_message = "The pipe must send the event name and the four signal attributes of each image, and nothing else."
+  }
+
+  assert {
+    condition = (
+      aws_pipes_pipe.changes.target_parameters[0].eventbridge_event_bus_parameters[0].source == "talktally.table"
+      && aws_pipes_pipe.changes.target_parameters[0].eventbridge_event_bus_parameters[0].detail_type == "ItemChanged"
+    )
+    error_message = "The pipe events must have the source talktally.table and the detail type ItemChanged."
+  }
+
+  # Usage and idempotency items have no entityType and give no signal.
+  assert {
+    condition = toset([
+      for filter in aws_pipes_pipe.changes.source_parameters[0].filter_criteria[0].filter : jsondecode(filter.pattern)
+      ]) == toset([
+      { dynamodb = { NewImage = { entityType = { S = [{ exists = true }] } } } },
+      { dynamodb = { OldImage = { entityType = { S = [{ exists = true }] } } } },
+    ])
+    error_message = "The pipe must pass only records whose new or old image has an entityType."
+  }
+
+  assert {
+    condition = (
+      aws_pipes_pipe.changes.source_parameters[0].dynamodb_stream_parameters[0].starting_position == "TRIM_HORIZON"
+      && aws_pipes_pipe.changes.source_parameters[0].dynamodb_stream_parameters[0].batch_size == 10
+      && aws_pipes_pipe.changes.source_parameters[0].dynamodb_stream_parameters[0].maximum_batching_window_in_seconds == 0
+      && aws_pipes_pipe.changes.source_parameters[0].dynamodb_stream_parameters[0].maximum_record_age_in_seconds == 3600
+      && aws_pipes_pipe.changes.source_parameters[0].dynamodb_stream_parameters[0].maximum_retry_attempts == 10
+      && aws_pipes_pipe.changes.source_parameters[0].dynamodb_stream_parameters[0].dead_letter_config[0].arn == aws_sqs_queue.change_signals_dlq.arn
+    )
+    error_message = "The pipe must send each record at once in batches of at most 10, retry a failed batch 10 times within an hour and then dead-letter it."
+  }
+}
+
+run "change_signal_rules_publish_each_kind_of_change" {
+  command = apply
+
+  assert {
+    condition = {
+      for key, rule in aws_cloudwatch_event_rule.change_signal : key => jsondecode(rule.event_pattern)
+      } == {
+      created = {
+        source        = ["talktally.table"]
+        "detail-type" = ["ItemChanged"]
+        detail        = { eventName = ["INSERT"], newImage = { entityType = [{ "anything-but" = "" }] } }
+      }
+      updated = {
+        source        = ["talktally.table"]
+        "detail-type" = ["ItemChanged"]
+        detail        = { eventName = ["MODIFY"], newImage = { entityType = [{ "anything-but" = "" }] } }
+      }
+      deleted = {
+        source        = ["talktally.table"]
+        "detail-type" = ["ItemChanged"]
+        detail        = { eventName = ["REMOVE"], oldImage = { entityType = [{ "anything-but" = "" }] } }
+      }
+    }
+    error_message = "One rule per stream event name must match the ItemChanged events whose image of that kind names an entity."
+  }
+
+  assert {
+    condition     = alltrue([for rule in aws_cloudwatch_event_rule.change_signal : rule.event_bus_name == aws_cloudwatch_event_bus.main.name])
+    error_message = "The rules must belong to the environment's bus."
+  }
+
+  # The target is the GraphQL endpoint, named by the host of the GraphQL URL
+  # (https://example.appsync-api...), not by the API ID.
+  assert {
+    condition = alltrue([
+      for target in aws_cloudwatch_event_target.change_signal :
+      target.arn == "arn:aws:appsync:eu-central-1:123456789012:endpoints/graphql-api/example"
+      && target.role_arn == aws_iam_role.change_signals.arn
+      && target.appsync_target[0].graphql_operation == "mutation PublishChange($input: ChangeSignalInput!) { publishChange(input: $input) { ownerId projectId entityType entityId changeKind } }"
+    ])
+    error_message = "Every rule must call publishChange on the GraphQL endpoint with the change signals role, selecting every field of the signal."
+  }
+
+  # INSERT and MODIFY describe the new image; REMOVE only has the old one.
+  assert {
+    condition = keys(aws_cloudwatch_event_target.change_signal) == ["created", "deleted", "updated"] && alltrue([
+      for key, kind in {
+        created = ["newImage", "CREATED"]
+        updated = ["newImage", "UPDATED"]
+        deleted = ["oldImage", "DELETED"]
+      } :
+      aws_cloudwatch_event_target.change_signal[key].input_transformer[0].input_paths == tomap({
+        ownerId    = "$.detail.${kind[0]}.ownerId"
+        projectId  = "$.detail.${kind[0]}.projectId"
+        entityType = "$.detail.${kind[0]}.entityType"
+        entityId   = "$.detail.${kind[0]}.entityId"
+      })
+      && jsondecode(aws_cloudwatch_event_target.change_signal[key].input_transformer[0].input_template) == {
+        input = {
+          ownerId    = "<ownerId>"
+          projectId  = "<projectId>"
+          entityType = "<entityType>"
+          entityId   = "<entityId>"
+          changeKind = kind[1]
+        }
+      }
+    ])
+    error_message = "Each rule must pass the signal attributes of its image and its change kind as the input of publishChange."
+  }
+
+  assert {
+    condition = alltrue([
+      for target in aws_cloudwatch_event_target.change_signal :
+      target.retry_policy[0].maximum_event_age_in_seconds == 3600
+      && target.retry_policy[0].maximum_retry_attempts == 10
+      && target.dead_letter_config[0].arn == aws_sqs_queue.change_signals_dlq.arn
+    ])
+    error_message = "Every rule must retry a signal 10 times within an hour and then dead-letter it."
+  }
+}
+
+run "change_signal_roles_have_the_boundary_and_least_privilege" {
+  command = apply
+
+  assert {
+    condition = (
+      aws_iam_role.changes_pipe.name == "talktally-dev-changes-pipe"
+      && aws_iam_role.change_signals.name == "talktally-dev-change-signals"
+      && alltrue([
+        for role in [aws_iam_role.changes_pipe, aws_iam_role.change_signals] :
+        role.permissions_boundary == "arn:aws:iam::123456789012:policy/talktally-workload-boundary"
+      ])
+    )
+    error_message = "The pipe and rule roles must be named talktally-dev-* and carry the workload boundary (ADR-0027)."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.changes_pipe.assume_role_policy).Statement == [
+      {
+        Effect    = "Allow"
+        Principal = { Service = "pipes.amazonaws.com" }
+        Action    = "sts:AssumeRole"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = "123456789012"
+            "aws:SourceArn"     = "arn:aws:pipes:eu-central-1:123456789012:pipe/talktally-dev-changes"
+          }
+        }
+      },
+    ]
+    error_message = "Only the changes pipe may assume the pipe role."
+  }
+
+  assert {
+    condition = {
+      for statement in jsondecode(aws_iam_role_policy.changes_pipe.policy).Statement :
+      statement.Sid => [statement.Effect, statement.Action, statement.Resource]
+      } == {
+      ReadStream        = ["Allow", ["dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator", "dynamodb:ListStreams"], aws_dynamodb_table.main.stream_arn]
+      PutEvents         = ["Allow", ["events:PutEvents"], aws_cloudwatch_event_bus.main.arn]
+      SendFailedBatches = ["Allow", ["sqs:SendMessage"], aws_sqs_queue.change_signals_dlq.arn]
+    }
+    error_message = "The pipe role may only read the table stream, put events on the bus and dead-letter failed batches."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.change_signals.assume_role_policy).Statement == [
+      {
+        Effect    = "Allow"
+        Principal = { Service = "events.amazonaws.com" }
+        Action    = "sts:AssumeRole"
+        Condition = {
+          StringEquals = { "aws:SourceAccount" = "123456789012" }
+          ArnLike      = { "aws:SourceArn" = "arn:aws:events:eu-central-1:123456789012:rule/talktally-dev-events/talktally-dev-change-signal-*" }
+        }
+      },
+    ]
+    error_message = "Only the change signal rules of the bus may assume the rule role."
+  }
+
+  # The role can call no other field: not updateSettings, not me.
+  assert {
+    condition = [
+      for statement in jsondecode(aws_iam_role_policy.change_signals.policy).Statement :
+      [statement.Effect, statement.Action, statement.Resource]
+    ] == [["Allow", ["appsync:GraphQL"], "arn:aws:appsync:eu-central-1:123456789012:apis/exampleapiid/types/Mutation/fields/publishChange"]]
+    error_message = "The rule role may only call Mutation.publishChange."
+  }
+
+  assert {
+    condition = jsondecode(aws_sqs_queue_policy.change_signals_dlq.policy).Statement == [
+      {
+        Sid       = "RulesSendUndeliveredSignals"
+        Effect    = "Allow"
+        Principal = { Service = "events.amazonaws.com" }
+        Action    = "sqs:SendMessage"
+        Resource  = aws_sqs_queue.change_signals_dlq.arn
+        Condition = {
+          ArnEquals = { "aws:SourceArn" = [for key in ["created", "deleted", "updated"] : aws_cloudwatch_event_rule.change_signal[key].arn] }
+        }
+      },
+    ]
+    error_message = "Only the change signal rules may send to the dead-letter queue."
+  }
+
+  assert {
+    condition     = aws_sqs_queue.change_signals_dlq.sqs_managed_sse_enabled && aws_sqs_queue.change_signals_dlq.message_retention_seconds == 1209600
+    error_message = "The dead-letter queue must be encrypted and keep messages for 14 days."
   }
 }

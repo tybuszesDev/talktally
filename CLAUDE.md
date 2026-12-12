@@ -28,7 +28,7 @@ Instructions for Claude Code in this repository. Work status lives on the [proje
 | `packages/client` | Shared client of the apps (`@talktally/client`): Amplify sign-in, GraphQL operations with codegen, TanStack Query hooks; MSW mocks of Cognito and AppSync in `src/mocks` |
 | `packages/design-tokens` | Design tokens from DESIGN.md and the Tailwind theme (`theme.css`) |
 | `packages/domain` | Platform-neutral domain code (no DOM, React Native or AWS SDK imports) |
-| `packages/graphql-schema` | GraphQL schema for AppSync (`schema.graphql`), tool-only AppSync declarations, generated types, breaking-change check |
+| `packages/graphql-schema` | GraphQL schema for AppSync (`schema.graphql`), tool-only AppSync declarations, generated types, breaking-change check, APPSYNC_JS resolvers of the change signals (`resolvers/`) |
 | `services/api` | Resolver Lambda of the GraphQL API (`@talktally/api`), bundled with esbuild and deployed by Terraform (ADR-0035) |
 | `infra/terraform/` | Bootstrap stack, the `dev` and `prod` root modules, and shared modules in `modules/` such as `static-site` (ADR-0003, ADR-0029, ADR-0037) |
 | `docs/` | Vision, architecture, domain, design, security model, roadmap, working agreement, code review, ADRs |

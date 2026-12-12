@@ -1,6 +1,11 @@
 {
   // The shipped code stays platform-neutral (ADR-0010): no DOM or Node.js globals.
   "extends": "@talktally/config/tsconfig/base.json",
+  "compilerOptions": {
+    // @types/node is installed for the tests (and keeps one copy of MSW for every workspace);
+    // its globals must not leak into the shipped code.
+    "types": []
+  },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts", "src/mocks"]
 }

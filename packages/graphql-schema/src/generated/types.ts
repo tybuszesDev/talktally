@@ -18,11 +18,36 @@ export type Scalars = {
   AWSURL: { input: string; output: string; }
 };
 
+export type ChangeKind =
+  | 'CREATED'
+  | 'DELETED'
+  | 'UPDATED';
+
+export type ChangeSignal = {
+  __typename?: 'ChangeSignal';
+  changeKind: ChangeKind;
+  entityId: Scalars['ID']['output'];
+  entityType: EntityType;
+  ownerId: Scalars['ID']['output'];
+  projectId?: Maybe<Scalars['ID']['output']>;
+};
+
+export type ChangeSignalInput = {
+  changeKind: ChangeKind;
+  entityId: Scalars['ID']['input'];
+  entityType: EntityType;
+  ownerId: Scalars['ID']['input'];
+  projectId?: InputMaybe<Scalars['ID']['input']>;
+};
+
 export type DailyCapacity = {
   __typename?: 'DailyCapacity';
   defaultMinutes: Scalars['Int']['output'];
   weekdayOverrides: Array<WeekdayMinutes>;
 };
+
+export type EntityType =
+  | 'SETTINGS';
 
 export type Me = {
   __typename?: 'Me';
@@ -33,7 +58,13 @@ export type Me = {
 
 export type Mutation = {
   __typename?: 'Mutation';
+  publishChange?: Maybe<ChangeSignal>;
   updateSettings: Me;
+};
+
+
+export type MutationPublishChangeArgs = {
+  input: ChangeSignalInput;
 };
 
 
@@ -53,6 +84,16 @@ export type Settings = {
   dailyCapacity: DailyCapacity;
   dictationLanguage: Scalars['String']['output'];
   timeZone: Scalars['String']['output'];
+};
+
+export type Subscription = {
+  __typename?: 'Subscription';
+  onChange?: Maybe<ChangeSignal>;
+};
+
+
+export type SubscriptionOnChangeArgs = {
+  ownerId: Scalars['ID']['input'];
 };
 
 export type UpdateSettingsInput = {

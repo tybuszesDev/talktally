@@ -17,12 +17,14 @@ locals {
     capture = "https://850b578aa1dac1a291678972101e798b@o4512540168355840.ingest.de.sentry.io/4512540211478608"
   }
 
-  # Amplify signs in against the Cognito endpoint of the region and sends
-  # GraphQL requests to AppSync; Sentry receives error reports at the ingest
-  # host of the organization. Both apps call only these.
+  # Amplify signs in against the Cognito endpoint of the region, sends
+  # GraphQL requests to AppSync and receives change signals over AppSync's
+  # real-time WebSocket endpoint (ADR-0018); Sentry receives error reports at
+  # the ingest host of the organization. Both apps call only these.
   app_connect_sources = [
     "https://cognito-idp.${data.aws_region.current.region}.amazonaws.com",
     regex("^https://[^/]+", aws_appsync_graphql_api.main.uris["GRAPHQL"]),
+    regex("^wss://[^/]+", aws_appsync_graphql_api.main.uris["REALTIME"]),
     "https://o4512540168355840.ingest.de.sentry.io",
   ]
 
