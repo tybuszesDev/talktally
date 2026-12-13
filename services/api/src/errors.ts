@@ -48,3 +48,21 @@ export class StoredItemError extends Error {
     super(`The ${itemType} item matches no known schema version.`);
   }
 }
+
+/** The caller has no item with this ID. Another user's item is reported the same way. */
+export class NotFound extends ClientError {
+  override readonly name = 'NotFound';
+
+  constructor(readonly itemType: string) {
+    super(`The ${itemType} does not exist.`);
+  }
+}
+
+/** The data changed since it was read, for example in another tab. Reloading and retrying works. */
+export class Conflict extends ClientError {
+  override readonly name = 'Conflict';
+
+  constructor() {
+    super('The data changed in the meantime. Reload it and try again.');
+  }
+}

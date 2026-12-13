@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createHandler } from './app';
 import type { ClientVersionSource } from './client-version';
 import type { SettingsRepository } from './settings/settings-repository';
+import { memoryProjects } from './testing/memory-projects';
 import {
   appSyncEvent,
   cognitoIdentity,
@@ -29,7 +30,14 @@ function setup({
   version = clientVersion(),
 }: { settings?: SettingsRepository; version?: ClientVersionSource } = {}) {
   const log = recordingLog();
-  const handler = createHandler({ log, settings, clientVersion: version });
+  const handler = createHandler({
+    log,
+    settings,
+    projects: memoryProjects(),
+    clientVersion: version,
+    now: () => '2026-12-13T09:30:00.000Z',
+    newId: () => '01JF0000000000000000000000',
+  });
   return { log, handler };
 }
 

@@ -514,12 +514,12 @@ run "api_role_has_the_boundary_and_least_privilege" {
       for statement in jsondecode(aws_iam_role_policy.api.policy).Statement :
       statement.Sid => [statement.Effect, statement.Action, statement.Resource]
       } == {
-      ReadItems                = ["Allow", ["dynamodb:GetItem"], aws_dynamodb_table.main.arn]
-      WriteItems               = ["Allow", ["dynamodb:UpdateItem"], aws_dynamodb_table.main.arn]
+      ReadItems                = ["Allow", ["dynamodb:GetItem", "dynamodb:Query"], aws_dynamodb_table.main.arn]
+      WriteItems               = ["Allow", ["dynamodb:ConditionCheckItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], aws_dynamodb_table.main.arn]
       ReadMinimumClientVersion = ["Allow", ["ssm:GetParameter"], aws_ssm_parameter.minimum_client_version.arn]
       WriteLogs                = ["Allow", ["logs:CreateLogStream", "logs:PutLogEvents"], "${aws_cloudwatch_log_group.api.arn}:log-stream:*"]
     }
-    error_message = "The role may only read and update items of the table, read the parameter and write its own logs."
+    error_message = "The role may only read, query and write items of the table, read the parameter and write its own logs."
   }
 
   assert {
@@ -600,8 +600,18 @@ run "graphql_api_resolves_fields_with_the_lambda" {
   }
 
   assert {
-    condition     = keys(aws_appsync_resolver.lambda) == ["Mutation.updateSettings", "Query.me"]
-    error_message = "Query.me and Mutation.updateSettings must be resolved by the Lambda."
+    condition = keys(aws_appsync_resolver.lambda) == [
+      "Mutation.archiveProject",
+      "Mutation.createProject",
+      "Mutation.setEngagement",
+      "Mutation.updateProject",
+      "Mutation.updateSettings",
+      "Query.me",
+      "Query.project",
+      "Query.projects",
+      "Query.templates",
+    ]
+    error_message = "The settings and project fields must be resolved by the Lambda."
   }
 }
 

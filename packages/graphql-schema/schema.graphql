@@ -7,12 +7,36 @@
 type Query {
   # The signed-in user.
   me: Me! @aws_cognito_user_pools
+
+  # The templates a new project can start from, in the order the template gallery shows them.
+  templates: [Template!]! @aws_cognito_user_pools
+
+  # The caller's projects, oldest first; all of them when `status` is left out.
+  projects(status: ProjectStatus): [Project!]! @aws_cognito_user_pools
+
+  # One of the caller's projects, or null if the caller has no project with this ID.
+  project(id: ID!): Project @aws_cognito_user_pools
 }
 
 type Mutation {
   # Changes the signed-in user's settings and returns the user with all settings. A field left
   # out of the input stays as it is; a field set to null returns to its default.
   updateSettings(input: UpdateSettingsInput!): Me! @aws_cognito_user_pools
+
+  # Creates a project from a template with the template's seed items. The first active project
+  # gets 100% engagement; a later one gets 0% until the user gives it a share.
+  createProject(input: CreateProjectInput!): Project! @aws_cognito_user_pools
+
+  # Changes a project; a field left out of the input stays as it is.
+  updateProject(input: UpdateProjectInput!): Project! @aws_cognito_user_pools
+
+  # Archives a project. Its share goes to the other active projects in proportion to their
+  # shares. Archiving an archived project changes nothing.
+  archiveProject(id: ID!): Project! @aws_cognito_user_pools
+
+  # Sets the shares of all active projects at once and returns the active projects, oldest
+  # first. Every active project is listed exactly once and the shares sum to 100.
+  setEngagement(input: [EngagementInput!]!): [Project!]! @aws_cognito_user_pools
 
   # Sends a change signal to the owner's onChange subscriptions. Called only by the EventBridge
   # rules of the change stream (ADR-0018); clients cannot call it. Resolved in AppSync itself.
@@ -49,9 +73,15 @@ input ChangeSignalInput {
 
 # The types of entities that send signals; each feature adds the types it stores (ADR-0020).
 # SETTINGS: the user's settings, with the user's `sub` as `entityId`.
+# PROJECT: a project; its signal has no `projectId`.
+# RESOURCE, METRIC, ROUTINE: items of a project, with the project as `projectId`.
 # No comments inside an enum body: AppSync reads their words as enum values (#152).
 enum EntityType {
   SETTINGS
+  PROJECT
+  RESOURCE
+  METRIC
+  ROUTINE
 }
 
 enum ChangeKind {
@@ -110,4 +140,69 @@ enum Weekday {
   FRI
   SAT
   SUN
+}
+
+# A template a project can start from (ADR-0009). The project keeps a copy of what it needs, so
+# a later version of the template never changes it.
+type Template @aws_cognito_user_pools {
+  # A lower-case ID with hyphens, for example `renovation`.
+  id: ID!
+  # Goes up with every change of the template.
+  version: Int!
+  name: String!
+  # One line for the template gallery.
+  description: String!
+  # The modules a project from this template enables.
+  modules: [ProjectModule!]!
+}
+
+# A personal project, for example a renovation, with its share of the daily capacity.
+type Project @aws_cognito_user_pools {
+  id: ID!
+  name: String!
+  status: ProjectStatus!
+  # Share of the daily capacity in percent. The shares of the active projects sum to 100;
+  # archived projects have 0, and an active project at 0 is paused.
+  engagementPercent: Int!
+  # The template the project was created from, and its version at that time.
+  templateId: ID!
+  templateVersion: Int!
+  modules: [ProjectModule!]!
+  createdAt: AWSDateTime!
+  updatedAt: AWSDateTime!
+  # Goes up with every change of the project.
+  version: Int!
+}
+
+# Archived projects keep their data but get no share and no plan items.
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+# Parts of a project the user works with; the names match packages/domain.
+enum ProjectModule {
+  workItems
+  resources
+  metrics
+  routines
+}
+
+input CreateProjectInput {
+  # The ID of one of the templates of `templates`.
+  templateId: ID!
+  # A single line of 1 to 200 characters, without leading or trailing spaces.
+  name: String!
+}
+
+input UpdateProjectInput {
+  id: ID!
+  # A single line of 1 to 200 characters, without leading or trailing spaces.
+  name: String
+}
+
+input EngagementInput {
+  projectId: ID!
+  # A whole number from 0 to 100.
+  engagementPercent: Int!
 }

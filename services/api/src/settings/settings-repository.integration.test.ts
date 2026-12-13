@@ -3,63 +3,22 @@
 import { randomUUID } from 'node:crypto';
 
 import { defaultSettings } from '@talktally/domain';
-import {
-  ConditionalCheckFailedException,
-  CreateTableCommand,
-  DeleteTableCommand,
-  DynamoDBClient,
-} from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
+import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { StoredItemError } from '../errors';
 import { storedSettingsItem, userId } from '../testing/builders';
+import { localTable } from '../testing/local-table';
 import { createSettingsRepository } from './settings-repository';
 
-const client = new DynamoDBClient({
-  endpoint: process.env.DYNAMODB_ENDPOINT ?? 'http://localhost:8000',
-  region: 'eu-central-1',
-  // DynamoDB Local accepts any credentials; fixed ones keep the tests away from real AWS.
-  credentials: { accessKeyId: 'local', secretAccessKey: 'local' },
-});
-const documentClient = DynamoDBDocumentClient.from(client);
-const tableName = `talktally-test-${randomUUID()}`;
+const table = localTable();
+const { documentClient, tableName } = table;
 const repository = createSettingsRepository({ documentClient, tableName });
 
-beforeAll(async () => {
-  // The key schema of infra/terraform/envs/dev/data.tf.
-  await client.send(
-    new CreateTableCommand({
-      TableName: tableName,
-      BillingMode: 'PAY_PER_REQUEST',
-      AttributeDefinitions: [
-        { AttributeName: 'PK', AttributeType: 'S' },
-        { AttributeName: 'SK', AttributeType: 'S' },
-        { AttributeName: 'GSI1PK', AttributeType: 'S' },
-        { AttributeName: 'GSI1SK', AttributeType: 'S' },
-      ],
-      KeySchema: [
-        { AttributeName: 'PK', KeyType: 'HASH' },
-        { AttributeName: 'SK', KeyType: 'RANGE' },
-      ],
-      GlobalSecondaryIndexes: [
-        {
-          IndexName: 'GSI1',
-          KeySchema: [
-            { AttributeName: 'GSI1PK', KeyType: 'HASH' },
-            { AttributeName: 'GSI1SK', KeyType: 'RANGE' },
-          ],
-          Projection: { ProjectionType: 'ALL' },
-        },
-      ],
-    }),
-  );
-});
+beforeAll(() => table.create());
 
-afterAll(async () => {
-  await client.send(new DeleteTableCommand({ TableName: tableName }));
-  client.destroy();
-});
+afterAll(() => table.destroy());
 
 async function store(item: Record<string, unknown>): Promise<void> {
   await documentClient.send(new PutCommand({ TableName: tableName, Item: item }));

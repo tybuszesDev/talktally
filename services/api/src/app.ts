@@ -11,6 +11,8 @@ import type { AppSyncResolverEvent, Context } from 'aws-lambda';
 import type { ClientVersionSource } from './client-version';
 import { ClientError, InternalFailure } from './errors';
 import { createMeResolver } from './me';
+import type { ProjectRepository } from './projects/project-repository';
+import { createProjectResolvers } from './projects/projects';
 import { createUpdateSettingsResolver } from './update-settings';
 import type { SettingsRepository } from './settings/settings-repository';
 
@@ -29,7 +31,12 @@ export interface Log {
 export interface Dependencies {
   log: Log;
   settings: SettingsRepository;
+  projects: ProjectRepository;
   clientVersion: ClientVersionSource;
+  /** The current time as a UTC ISO 8601 timestamp. */
+  now: () => string;
+  /** A new ULID. */
+  newId: () => string;
 }
 
 export type Handler = (event: unknown, context: Context) => Promise<unknown>;
@@ -80,7 +87,14 @@ function toClientError(log: Log, field: string, error: unknown): Error {
   return new InternalFailure();
 }
 
-export function createHandler({ log, settings, clientVersion }: Dependencies): Handler {
+export function createHandler({
+  log,
+  settings,
+  projects,
+  clientVersion,
+  now,
+  newId,
+}: Dependencies): Handler {
   const app = new AppSyncGraphQLResolver({ logger: log });
 
   /** Registers a field whose errors leave the router as values. */
@@ -105,6 +119,17 @@ export function createHandler({ log, settings, clientVersion }: Dependencies): H
 
   const updateSettings = createUpdateSettingsResolver({ settings, clientVersion });
   on('Mutation', 'updateSettings', (event) => updateSettings(event.identity, event.arguments));
+
+  const project = createProjectResolvers({ projects, now, newId });
+  on('Query', 'templates', () => Promise.resolve(project.templates()));
+  on('Query', 'projects', (event) => project.list(event.identity, event.arguments));
+  on('Query', 'project', (event) => project.get(event.identity, event.arguments));
+  on('Mutation', 'createProject', (event) => project.create(event.identity, event.arguments));
+  on('Mutation', 'updateProject', (event) => project.update(event.identity, event.arguments));
+  on('Mutation', 'archiveProject', (event) => project.archive(event.identity, event.arguments));
+  on('Mutation', 'setEngagement', (event) =>
+    project.setEngagement(event.identity, event.arguments),
+  );
 
   return async (event, context) => {
     // A warm Lambda instance keeps the keys of the previous request.
