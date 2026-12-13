@@ -14,6 +14,8 @@ test('the owner signs in, changes the dictation settings and signs out', async (
   await page.getByTestId('sign-in-password').fill('any password works with the mocks');
   await page.getByTestId('sign-in-submit').click();
 
+  await expect(page).toHaveURL(/\/projects$/);
+  await page.getByTestId('nav-account').click();
   await expect(page.getByTestId('account-email')).toHaveText('owner@example.com');
   await expect(page.getByTestId('account-settings')).toBeVisible();
   await expectNoSeriousAxeViolations(page);
@@ -41,6 +43,8 @@ test('an invited user chooses a password at the first sign-in', async ({ page })
   await page.getByTestId('new-password').fill('correct horse battery staple');
   await page.getByTestId('sign-in-submit').click();
 
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await page.getByTestId('nav-account').click();
   await expect(page.getByTestId('account-email')).toHaveText('invited@example.com');
 });
 

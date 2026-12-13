@@ -19,8 +19,11 @@ const unauthorizedTypes = new Set([
   'UserNotConfirmedException',
 ]);
 
-/** Error types that are part of normal use: no connection, or input the API rejected. */
-const expectedTypes = new Set(['NetworkError', 'ValidationFailed']);
+/**
+ * Error types that are part of normal use: no connection, input the API rejected, or data that
+ * changed or was removed meanwhile, for example on another device.
+ */
+const expectedTypes = new Set(['NetworkError', 'ValidationFailed', 'NotFound', 'Conflict']);
 
 /**
  * The header with the ID of a request (ADR-0015). The resolver Lambda adds it to every log line,
