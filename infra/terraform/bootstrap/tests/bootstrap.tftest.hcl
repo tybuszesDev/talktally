@@ -14,6 +14,12 @@ mock_provider "aws" {
     }
   }
 
+  mock_data "aws_region" {
+    defaults = {
+      region = "eu-central-1"
+    }
+  }
+
   mock_resource "aws_s3_bucket" {
     defaults = {
       arn = "arn:aws:s3:::talktally-tfstate-3af2cc3e"
@@ -145,15 +151,26 @@ run "budget_counts_cost_before_credits_and_alerts_the_topic" {
   }
 }
 
-run "alerts_topic_accepts_cost_services_and_emails_the_owner" {
+run "alerts_topic_accepts_cost_services_alarms_and_emails_the_owner" {
   command = plan
 
   assert {
     condition = toset([
       for s in jsondecode(aws_sns_topic_policy.alerts.policy).Statement : s.Principal.Service
       if can(s.Principal.Service)
-    ]) == toset(["budgets.amazonaws.com", "costalerts.amazonaws.com"])
-    error_message = "Only AWS Budgets and Cost Anomaly Detection may publish as services."
+    ]) == toset(["budgets.amazonaws.com", "costalerts.amazonaws.com", "cloudwatch.amazonaws.com"])
+    error_message = "Only AWS Budgets, Cost Anomaly Detection and CloudWatch alarms may publish as services."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_sns_topic_policy.alerts.policy).Statement : s.Condition
+      if try(s.Principal.Service, "") == "cloudwatch.amazonaws.com"
+      ]) == {
+      StringEquals = { "aws:SourceAccount" = "123456789012" }
+      ArnLike      = { "aws:SourceArn" = "arn:aws:cloudwatch:eu-central-1:123456789012:alarm:*" }
+    }
+    error_message = "Only alarms of this account and Region may publish."
   }
 
   assert {

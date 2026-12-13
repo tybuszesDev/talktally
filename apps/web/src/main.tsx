@@ -2,11 +2,13 @@ import './index.css';
 
 import * as Sentry from '@sentry/react';
 import {
+  apiFailureContext,
   configureClient,
   createQueryClient,
   createTestError,
   errorReportingOptions,
   isTestErrorRequested,
+  type ApiError,
   type ClientConfig,
 } from '@talktally/client';
 import { StrictMode } from 'react';
@@ -25,6 +27,13 @@ async function resolveConfig(): Promise<ClientConfig> {
     return startMockApi();
   }
   return loadConfig();
+}
+
+// Unexpected API errors are shown by the screens, so nothing throws them: they are reported here,
+// tagged with the correlation ID that finds the request in the API logs (ADR-0015). Before
+// Sentry.init, or without Sentry, captureException does nothing.
+function reportApiFailure(error: ApiError): void {
+  Sentry.captureException(error, apiFailureContext(error));
 }
 
 const element = document.getElementById('root');
@@ -62,7 +71,7 @@ try {
     }
   }
   configureClient(config);
-  const queryClient = createQueryClient();
+  const queryClient = createQueryClient({ reportFailure: reportApiFailure });
   root.render(
     <StrictMode>
       <App queryClient={queryClient} router={createAppRouter({ queryClient })} />

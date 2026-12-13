@@ -276,3 +276,71 @@ describe('logs', () => {
     expect(logged).not.toMatch(/Pacific\/Chatham|p-42|user@example\.com/);
   });
 });
+
+describe('correlation IDs (ADR-0015)', () => {
+  const clientId = '0b5e2c1a-7d4f-4e2b-9a8c-3f1d6e5b4a21';
+  const trace = 'Root=1-6759f2a1-0123456789abcdef01234567;Parent=53995c3f42cd8ad8;Sampled=1';
+
+  it("add the client's ID to every log line of the request", async () => {
+    const { handler, log } = setup();
+
+    await handler(appSyncEvent({ headers: { 'x-correlation-id': clientId } }), lambdaContext());
+
+    expect(log.keys).toEqual({ correlation_id: clientId });
+    expect(log.entries).toContainEqual({
+      level: 'info',
+      content: ['Request completed', { field: 'Query.me' }],
+    });
+  });
+
+  it('are stored in lower case', async () => {
+    const { handler, log } = setup();
+
+    await handler(
+      appSyncEvent({ headers: { 'x-correlation-id': clientId.toUpperCase() } }),
+      lambdaContext(),
+    );
+
+    expect(log.keys).toEqual({ correlation_id: clientId });
+  });
+
+  it.each([
+    ['text that is not a UUID', 'drop table; \n {"level":"ERROR"}'],
+    ['a UUID with more text', `${clientId}x`],
+  ])('fall back to the X-Ray trace header when the client sends %s', async (_case, value) => {
+    const { handler, log } = setup();
+
+    await handler(
+      appSyncEvent({ headers: { 'x-correlation-id': value, 'x-amzn-trace-id': trace } }),
+      lambdaContext(),
+    );
+
+    expect(log.keys).toEqual({ correlation_id: trace });
+  });
+
+  it('are left out when neither header is usable, without the keys of the previous request', async () => {
+    const { handler, log } = setup();
+
+    await handler(appSyncEvent({ headers: { 'x-correlation-id': clientId } }), lambdaContext());
+    await handler(appSyncEvent({ headers: { 'x-amzn-trace-id': 'a b' } }), lambdaContext());
+
+    expect(log.keys).toEqual({});
+  });
+
+  it('are kept for a rejected request, which logs no completion', async () => {
+    const { handler, log } = setup();
+
+    await rejection(
+      handler(
+        appSyncEvent({ identity: null, headers: { 'x-correlation-id': clientId } }),
+        lambdaContext(),
+      ),
+    );
+
+    expect(log.keys).toEqual({ correlation_id: clientId });
+    const messages = log.entries
+      .filter((entry) => entry.level !== 'debug')
+      .map((entry) => entry.content[0]);
+    expect(messages).toEqual(['Request rejected']);
+  });
+});

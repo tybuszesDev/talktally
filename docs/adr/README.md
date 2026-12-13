@@ -24,7 +24,7 @@ Each significant architecture decision is recorded as a short ADR: technology an
 | [0012](0012-git-workflow-and-ci-cd.md) | Git workflow and CI/CD | Accepted, amended by 0019, 0027, 0029 and 0036 |
 | [0013](0013-event-bus-for-domain-events-and-integrations.md) | Event bus for domain events and future integrations | Accepted |
 | [0014](0014-mobile-distribution-and-device-testing.md) | Mobile distribution and device testing | Accepted |
-| [0015](0015-observability.md) | Observability | Accepted |
+| [0015](0015-observability.md) | Observability | Accepted, amended by 0038 |
 | [0016](0016-release-management-and-work-traceability.md) | Release management and work traceability | Accepted, amended by 0025 |
 | [0017](0017-code-quality-security-and-cost-checks.md) | Code quality, security and cost checks in CI | Accepted, amended by 0029 |
 | [0018](0018-change-notifications-through-the-event-bus.md) | Change notifications through the event bus | Accepted |
@@ -47,6 +47,7 @@ Each significant architecture decision is recorded as a short ADR: technology an
 | [0035](0035-lambda-bundles-in-the-terraform-pipeline.md) | Lambda bundles in the Terraform pipeline | Accepted |
 | [0036](0036-lighter-pull-request-process.md) | Lighter pull request process | Accepted |
 | [0037](0037-web-hosting-and-deployment.md) | Web hosting and deployment | Accepted |
+| [0038](0038-tracing-without-the-x-ray-sdk-and-alerts.md) | Tracing without the X-Ray SDK, correlation IDs and alerts | Accepted |
 
 ## Template
 

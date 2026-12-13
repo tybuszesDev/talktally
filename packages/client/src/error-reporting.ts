@@ -3,8 +3,9 @@
 // so this module only builds plain options and imports no SDK.
 // https://docs.sentry.io/platforms/javascript/guides/react/configuration/options/
 // https://docs.sentry.io/platforms/javascript/guides/react/data-management/sensitive-data/
-import type { Breadcrumb, ErrorEvent, Options } from '@sentry/core';
+import type { Breadcrumb, ErrorEvent, Options, ScopeContext } from '@sentry/core';
 
+import type { ApiError } from './api';
 import type { ClientConfig } from './config';
 
 export type ErrorReportingConfig = NonNullable<ClientConfig['errorReporting']>;
@@ -75,6 +76,20 @@ export function errorReportingOptions(
     },
     beforeBreadcrumb: scrubBreadcrumb,
     beforeSend: scrubEvent,
+  };
+}
+
+/**
+ * The context with which an app reports an unexpected API error: tags with the error type and the
+ * correlation ID, which finds the request in the logs of the resolver Lambda (ADR-0015).
+ * https://docs.sentry.io/platforms/javascript/guides/react/enriching-events/tags/
+ */
+export function apiFailureContext(error: ApiError): Pick<ScopeContext, 'tags'> {
+  return {
+    tags: {
+      error_type: error.errorType,
+      ...(error.correlationId === undefined ? {} : { correlation_id: error.correlationId }),
+    },
   };
 }
 

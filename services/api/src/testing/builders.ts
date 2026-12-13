@@ -27,17 +27,19 @@ export function appSyncEvent({
   fieldName = 'me',
   identity = cognitoIdentity(),
   args = {},
+  headers = {},
 }: {
   typeName?: string;
   fieldName?: string;
   identity?: AppSyncIdentity;
   args?: Record<string, unknown>;
+  headers?: Record<string, string>;
 } = {}): AppSyncResolverEvent<Record<string, unknown>> {
   return {
     arguments: args,
     identity,
     source: null,
-    request: { headers: {}, domainName: null },
+    request: { headers, domainName: null },
     info: {
       parentTypeName: typeName,
       fieldName,
@@ -79,19 +81,34 @@ export function storedSettingsItem(
   };
 }
 
+export interface RecordingLog extends Log {
+  /** Every line, without the keys. */
+  entries: { level: string; content: unknown[] }[];
+  /** The keys added to every line, as the Powertools Logger keeps them. */
+  keys: Record<string, unknown>;
+}
+
 /** A log that keeps every call, so tests can check what was logged. */
-export function recordingLog(): Log & { entries: { level: string; content: unknown[] }[] } {
+export function recordingLog(): RecordingLog {
   const entries: { level: string; content: unknown[] }[] = [];
   const record =
     (level: string) =>
     (...content: unknown[]) => {
       entries.push({ level, content });
     };
-  return {
+  const log: RecordingLog = {
     entries,
+    keys: {},
     debug: record('debug'),
     info: record('info'),
     warn: record('warn'),
     error: record('error'),
+    setCorrelationId: (value) => {
+      log.keys = { ...log.keys, correlation_id: value };
+    },
+    resetKeys: () => {
+      log.keys = {};
+    },
   };
+  return log;
 }

@@ -80,10 +80,68 @@ describe('fetchMe', () => {
     expect((await fetchMe()).id).toBe('mock-owner');
   });
 
+  it.each([
+    'RefreshTokenReuseException',
+    'TokenRevokedException',
+    'UserNotFoundException',
+    'PasswordResetRequiredException',
+    'UserNotConfirmedException',
+  ])('is unauthorized when the token refresh fails with %s', async (errorType) => {
+    await signIn(mockUsers.signedIn, 'any password');
+    // Two hours later the tokens have expired, and Cognito rejects the refresh token. Amplify
+    // then clears the tokens: the user has to sign in again.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+    server.use(
+      http.post(`https://cognito-idp.${mockClientConfig.region}.amazonaws.com/`, () =>
+        HttpResponse.json({ __type: errorType, message: 'Rejected' }, { status: 400 }),
+      ),
+    );
+    const error = await apiErrorOf(fetchMe());
+    expect(error.errorType).toBe(errorType);
+    expect(error.isUnauthorized).toBe(true);
+    expect(error.isUnexpected).toBe(false);
+  });
+
   it('reports a request that does not reach the API', async () => {
     await signIn(mockUsers.signedIn, 'any password');
     server.use(http.post(mockClientConfig.graphqlUrl, () => HttpResponse.error()));
     expect((await apiErrorOf(fetchMe())).errorType).toBe('NetworkError');
+  });
+
+  it('sends a new correlation ID with every request (ADR-0015)', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    const sent: (string | null)[] = [];
+    server.use(
+      // Records the header and falls through to the mock handler.
+      api.query('Me', ({ request }) => {
+        sent.push(request.headers.get('x-correlation-id'));
+      }),
+    );
+
+    await fetchMe();
+    await fetchMe();
+
+    expect(sent).toHaveLength(2);
+    for (const id of sent) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(sent[0]).not.toBe(sent[1]);
+  });
+
+  it('passes the correlation ID of a failed request to the caller', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    let sent: string | null = null;
+    server.use(
+      api.query('Me', ({ request }) => {
+        sent = request.headers.get('x-correlation-id');
+        return appSyncError('InternalFailure', 'Internal failure');
+      }),
+    );
+
+    const error = await apiErrorOf(fetchMe());
+
+    expect(sent).not.toBeNull();
+    expect(error.correlationId).toBe(sent);
+    expect(error.isUnexpected).toBe(true);
   });
 });
 
