@@ -114,7 +114,10 @@ locals {
         stat   = "Sum"
         period = 300
         metrics = [
-          ["AWS/AppSync", "Requests", "GraphQLAPIId", local.api_id, { label = "Requests" }],
+          # Requests is per account and Region; the sample count of Latency
+          # counts the requests of this API.
+          # https://docs.aws.amazon.com/appsync/latest/devguide/monitoring.html
+          ["AWS/AppSync", "Latency", "GraphQLAPIId", local.api_id, { stat = "SampleCount", label = "Requests" }],
           ["AWS/AppSync", "4XXError", "GraphQLAPIId", local.api_id, { label = "4xx" }],
           ["AWS/AppSync", "5XXError", "GraphQLAPIId", local.api_id, { label = "5xx" }],
         ]
@@ -167,7 +170,9 @@ locals {
         stat   = "Sum"
         period = 300
         metrics = [
-          ["AWS/EventBridge/Pipes", "Invocations", "PipeName", aws_pipes_pipe.changes.name, { label = "Pipe invocations" }],
+          # Dimensions as documented per metric:
+          # https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes-monitoring.html
+          ["AWS/EventBridge/Pipes", "Invocations", "AwsAccountId", data.aws_caller_identity.current.account_id, "PipeName", aws_pipes_pipe.changes.name, { label = "Pipe invocations" }],
           ["AWS/EventBridge/Pipes", "ExecutionFailed", "PipeName", aws_pipes_pipe.changes.name, { label = "Pipe failures" }],
           [{
             # Rules of a custom bus report by bus and rule name; a search

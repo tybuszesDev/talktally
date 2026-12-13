@@ -80,6 +80,29 @@ describe('fetchMe', () => {
     expect((await fetchMe()).id).toBe('mock-owner');
   });
 
+  it.each([
+    'RefreshTokenReuseException',
+    'TokenRevokedException',
+    'UserNotFoundException',
+    'PasswordResetRequiredException',
+    'UserNotConfirmedException',
+  ])('is unauthorized when the token refresh fails with %s', async (errorType) => {
+    await signIn(mockUsers.signedIn, 'any password');
+    // Two hours later the tokens have expired, and Cognito rejects the refresh token. Amplify
+    // then clears the tokens: the user has to sign in again.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+    server.use(
+      http.post(`https://cognito-idp.${mockClientConfig.region}.amazonaws.com/`, () =>
+        HttpResponse.json({ __type: errorType, message: 'Rejected' }, { status: 400 }),
+      ),
+    );
+    const error = await apiErrorOf(fetchMe());
+    expect(error.errorType).toBe(errorType);
+    expect(error.isUnauthorized).toBe(true);
+    expect(error.isUnexpected).toBe(false);
+  });
+
   it('reports a request that does not reach the API', async () => {
     await signIn(mockUsers.signedIn, 'any password');
     server.use(http.post(mockClientConfig.graphqlUrl, () => HttpResponse.error()));

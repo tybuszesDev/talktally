@@ -3,8 +3,21 @@ import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { generateClient } from 'aws-amplify/api';
 import type { DocumentNode } from 'graphql';
 
-/** Error types that mean "sign in again": AppSync rejected the token, or there is none. */
-const unauthorizedTypes = new Set(['UnauthorizedException', 'Unauthorized', 'NoValidAuthTokens']);
+/**
+ * Error types that mean "sign in again": AppSync rejected the token, there is none, or Cognito
+ * rejected the refresh token for good. For the Cognito errors Amplify clears the tokens and passes
+ * the error on (`isAuthenticationError` in its TokenOrchestrator).
+ */
+const unauthorizedTypes = new Set([
+  'UnauthorizedException',
+  'Unauthorized',
+  'NoValidAuthTokens',
+  'RefreshTokenReuseException',
+  'TokenRevokedException',
+  'UserNotFoundException',
+  'PasswordResetRequiredException',
+  'UserNotConfirmedException',
+]);
 
 /** Error types that are part of normal use: no connection, or input the API rejected. */
 const expectedTypes = new Set(['NetworkError', 'ValidationFailed']);
