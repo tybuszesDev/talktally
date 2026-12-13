@@ -204,6 +204,19 @@ Per user per day: dictation seconds, entries, AI calls. Used for quota checks; e
 
 Templates are code in `packages/templates` (ADR-0009), not database items. A project keeps a copy of what it needs.
 
+| Field | Type | Notes |
+|---|---|---|
+| `id`, `version` | string, int | lower-case ID with hyphens (`renovation`); the version goes up with every change |
+| `name`, `description` | string | shown in the template gallery |
+| `modules`, `attributeDefinitions`, `vocabulary` | | copied into the project as they are |
+| `resources` | list | seeds: `name`, `aliases`, `unit`, `lowStockThreshold?` |
+| `metrics` | list | seeds: `name`, `aliases`, `unit`, `aggregation`, `target?` |
+| `routines` | list | seeds: `title`, `schedule` |
+
+A template seeds only the modules it enables, and the names within each list (seeds and vocabulary terms) are unique, ignoring case. `instantiateTemplate` in `packages/domain` turns a template into a new project and its items: the project is `ACTIVE` at 0% engagement and records `templateId` and `templateVersion`, resources start at quantity 0, metrics at value 0, and routines are active. It is a pure function: the caller passes the project ID, the time and an ID generator for the items, and stores the result.
+
+The MVP templates are **Blank** (every module, nothing seeded) and **Renovation** (materials, area metrics, a weekday "Check deliveries" routine, a `room` attribute and renovation vocabulary). Names are in English like the interface; aliases and vocabulary hold the Polish words of dictations. Seeds have no targets or low-stock thresholds, because these differ from job to job.
+
 The template format is plain data validated by a Zod schema. This keeps two post-MVP features possible without changing the model: user-defined templates stored in the database, and templates drafted by AI from a dictation (see [VISION](VISION.md#templates)).
 
 ## Quotas

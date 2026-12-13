@@ -72,17 +72,22 @@ describe('architecture rules', () => {
     assert.deepEqual(broken, ruleNames);
   });
 
-  it('report a platform module imported by the domain package', async () => {
-    const { found } = await cruiseFixture('violations');
+  for (const [name, from, to] of [
+    ['domain', 'packages/domain/src/platform.ts', 'react-native'],
+    ['templates', 'packages/templates/src/platform.ts', 'react-dom/client'],
+  ]) {
+    it(`report a platform module imported by the ${name} package`, async () => {
+      const { found } = await cruiseFixture('violations');
 
-    assert.ok(
-      found.some(
-        (violation) =>
-          violation.rule === 'platform-neutral-packages' &&
-          violation.from === 'packages/domain/src/platform.ts' &&
-          violation.to === 'react-native',
-      ),
-      JSON.stringify(found, null, 2),
-    );
-  });
+      assert.ok(
+        found.some(
+          (violation) =>
+            violation.rule === 'platform-neutral-packages' &&
+            violation.from === from &&
+            violation.to === to,
+        ),
+        JSON.stringify(found, null, 2),
+      );
+    });
+  }
 });
