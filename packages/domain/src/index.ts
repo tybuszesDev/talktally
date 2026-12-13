@@ -51,8 +51,22 @@ export {
 } from './attributes';
 export type { AttributeDefinition, AttributeValues } from './attributes';
 
-export { projectModules, projectSchema, projectStatuses, vocabularyTermSchema } from './project';
+export {
+  projectModules,
+  projectModulesSchema,
+  projectSchema,
+  projectStatuses,
+  vocabularyTermSchema,
+} from './project';
 export type { Project, ProjectModule, VocabularyTerm } from './project';
+
+export { instantiateTemplate, templateIdSchema, templateSchema } from './template';
+export type {
+  ProjectFromTemplate,
+  Template,
+  TemplateInput,
+  TemplateInstantiation,
+} from './template';
 
 export { origins, workItemKinds, workItemSchema, workItemStatuses } from './work-item';
 export type { WorkItem } from './work-item';

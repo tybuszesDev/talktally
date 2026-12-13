@@ -33,10 +33,11 @@ const config = {
     {
       name: 'platform-neutral-packages',
       comment:
-        'ADR-0017: packages/domain and packages/client stay platform-neutral (no React DOM, ' +
-        'React Native, Expo or AWS SDK). DOM globals are excluded by their tsconfig `lib`.',
+        'ADR-0017: packages/domain, packages/client and packages/templates stay platform-neutral ' +
+        '(no React DOM, React Native, Expo or AWS SDK). DOM globals are excluded by their ' +
+        'tsconfig `lib`.',
       severity: 'error',
-      from: { path: '^packages/(domain|client)/' },
+      from: { path: '^packages/(domain|client|templates)/' },
       to: { path: PLATFORM_MODULES },
     },
     {
