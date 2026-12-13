@@ -88,7 +88,7 @@ function ArchiveSection({ project }: { project: Project }) {
       {confirming ? (
         <div className="space-y-3" role="group" aria-labelledby="archive-question">
           <p id="archive-question" className="text-sm font-medium">
-            Archive {project.name}? Projects cannot be restored yet.
+            Archive {project.name}? An archived project cannot be made active again.
           </p>
           <div className="flex gap-2">
             <Button
