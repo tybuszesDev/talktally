@@ -1,10 +1,4 @@
-import {
-  configureClient,
-  createQueryClient,
-  currentSession,
-  signOut,
-  updateSettings,
-} from '@talktally/client';
+import { currentSession, updateSettings } from '@talktally/client';
 import {
   appSyncError,
   createMockHandlers,
@@ -13,59 +7,19 @@ import {
   mockTotpCode,
   mockUsers,
 } from '@talktally/client/mocks';
-import { createMemoryHistory } from '@tanstack/react-router';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { graphql } from 'msw/graphql';
 import { delay } from 'msw';
 import { http, HttpResponse } from 'msw/http';
-import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { App } from './app';
-import { createAppRouter } from './router';
+import { api, renderApp, setUpMockApi, signInAs } from './mocks/testing';
 
-const server = setupServer(...createMockHandlers());
-const api = graphql.link(mockClientConfig.graphqlUrl);
+const server = setUpMockApi();
 
-beforeAll(() => {
-  server.listen({ onUnhandledFrame: 'error' });
-  configureClient(mockClientConfig);
-});
-
-// jsdom has no scrolling; the router restores the scroll position after each navigation.
-beforeEach(() => {
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
-});
-
-afterEach(async () => {
-  vi.useRealTimers();
-  cleanup();
-  await signOut();
-  server.resetHandlers();
-});
-
-afterAll(() => {
-  server.close();
-});
-
-function renderApp(path = '/') {
-  const queryClient = createQueryClient();
-  // The retry policy is tested in packages/client; here a failure shows at once.
-  queryClient.setDefaultOptions({ queries: { retry: false } });
-  const router = createAppRouter({
-    queryClient,
-    history: createMemoryHistory({ initialEntries: [path] }),
-  });
-  render(<App queryClient={queryClient} router={router} />);
-}
-
-async function signInAs(email: string) {
-  const user = userEvent.setup();
-  await user.type(await screen.findByLabelText('Email'), email);
-  await user.type(screen.getByLabelText('Password'), 'any password');
-  await user.click(screen.getByRole('button', { name: 'Sign in' }));
-  return user;
+/** Opens the account page from the navigation, as after a sign-in on the projects page. */
+async function openAccount() {
+  await userEvent.setup().click(await screen.findByRole('link', { name: 'Account' }));
 }
 
 async function selectValue(label: string): Promise<string> {
@@ -74,7 +28,10 @@ async function selectValue(label: string): Promise<string> {
   return select.value;
 }
 
+/** The user is signed in: the projects page opens, and the account shows their email. */
 async function expectAccountOf(email: string) {
+  expect(await screen.findByRole('heading', { name: 'Projects' })).toBeDefined();
+  await openAccount();
   expect(await screen.findByRole('heading', { name: 'Account' })).toBeDefined();
   expect(screen.getByTestId('account-email').textContent).toBe(email);
 }
@@ -166,6 +123,7 @@ describe('account', () => {
   it('shows settings changed on another device without a reload', async () => {
     renderApp('/sign-in');
     await signInAs(mockUsers.signedIn);
+    await openAccount();
     expect(await selectValue('Time zone')).toBe('Europe/Warsaw');
 
     try {
@@ -186,6 +144,7 @@ describe('account', () => {
   it('signs out', async () => {
     renderApp('/sign-in');
     const user = await signInAs(mockUsers.signedIn);
+    await openAccount();
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
     expect(await currentSession()).toBeNull();
@@ -195,6 +154,7 @@ describe('account', () => {
     server.use(api.query('Me', () => appSyncError('InternalFailure', 'Internal failure')));
     renderApp('/sign-in');
     const user = await signInAs(mockUsers.signedIn);
+    await openAccount();
     expect((await screen.findByTestId('account-error')).textContent).toMatch(/could not be loaded/);
     server.resetHandlers();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -205,6 +165,7 @@ describe('account', () => {
     server.use(api.query('Me', () => appSyncError('UnauthorizedException', 'Unauthorized', 401)));
     renderApp('/sign-in');
     const user = await signInAs(mockUsers.signedIn);
+    await openAccount();
     expect((await screen.findByTestId('account-error')).textContent).toMatch(/session has ended/);
     await user.click(screen.getByRole('button', { name: 'Sign in again' }));
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
@@ -220,6 +181,7 @@ describe('dictation settings', () => {
   it('saves a new time zone and dictation language at once', async () => {
     renderApp('/sign-in');
     const user = await signInAs(mockUsers.signedIn);
+    await openAccount();
 
     await user.selectOptions(await screen.findByLabelText('Time zone'), 'America/New_York');
     expect(await screen.findByText('Saved')).toBeDefined();
@@ -230,7 +192,7 @@ describe('dictation settings', () => {
     expect(await screen.findByText('Saved')).toBeDefined();
 
     cleanup();
-    renderApp('/');
+    renderApp('/account');
     expect(await selectValue('Time zone')).toBe('America/New_York');
     expect(await selectValue('Dictation language')).toBe('en-US');
   });
@@ -253,6 +215,7 @@ describe('dictation settings', () => {
     );
     renderApp('/sign-in');
     const user = await signInAs(mockUsers.signedIn);
+    await openAccount();
 
     await user.selectOptions(await screen.findByLabelText('Time zone'), 'America/New_York');
     await user.selectOptions(screen.getByLabelText('Dictation language'), 'en-US');
@@ -273,6 +236,7 @@ describe('dictation settings', () => {
       server.use(api.mutation('UpdateSettings', () => appSyncError(errorType, 'Failed')));
       renderApp('/sign-in');
       const user = await signInAs(mockUsers.signedIn);
+      await openAccount();
 
       await user.selectOptions(await screen.findByLabelText('Time zone'), 'Asia/Tokyo');
 
@@ -289,6 +253,7 @@ describe('dictation settings', () => {
     );
     renderApp('/sign-in');
     const user = await signInAs(mockUsers.signedIn);
+    await openAccount();
 
     await user.selectOptions(await screen.findByLabelText('Dictation language'), 'en-US');
 

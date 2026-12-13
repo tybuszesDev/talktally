@@ -9,6 +9,7 @@ import type { ChangeSignal } from './changes';
 import { watchChanges } from './changes';
 import { meQueryKey } from './me';
 import { mockMe } from './mocks';
+import { projectsQueryKey } from './projects';
 
 const streams = vi.hoisted(
   () =>
@@ -94,6 +95,21 @@ describe('watchChanges', () => {
 
     expect(isStale(queryClient, meQueryKey)).toBe(true);
     expect(isStale(queryClient, otherQueryKey)).toBe(false);
+  });
+
+  it('marks the project list and every single project stale for a project signal', () => {
+    const queryClient = cachedQueries();
+    queryClient.setQueryData(projectsQueryKey, []);
+    queryClient.setQueryData([...projectsQueryKey, 'project-1'], null);
+    stop = watchChanges(queryClient, owner);
+
+    current().observer.next(
+      signal({ entityType: 'PROJECT', entityId: 'project-2', changeKind: 'CREATED' }),
+    );
+
+    expect(isStale(queryClient, projectsQueryKey)).toBe(true);
+    expect(isStale(queryClient, [...projectsQueryKey, 'project-1'])).toBe(true);
+    expect(isStale(queryClient, meQueryKey)).toBe(false);
   });
 
   it('marks every query of the user stale for an entity type it does not know', () => {
