@@ -85,6 +85,41 @@ describe('fetchMe', () => {
     server.use(http.post(mockClientConfig.graphqlUrl, () => HttpResponse.error()));
     expect((await apiErrorOf(fetchMe())).errorType).toBe('NetworkError');
   });
+
+  it('sends a new correlation ID with every request (ADR-0015)', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    const sent: (string | null)[] = [];
+    server.use(
+      // Records the header and falls through to the mock handler.
+      api.query('Me', ({ request }) => {
+        sent.push(request.headers.get('x-correlation-id'));
+      }),
+    );
+
+    await fetchMe();
+    await fetchMe();
+
+    expect(sent).toHaveLength(2);
+    for (const id of sent) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(sent[0]).not.toBe(sent[1]);
+  });
+
+  it('passes the correlation ID of a failed request to the caller', async () => {
+    await signIn(mockUsers.signedIn, 'any password');
+    let sent: string | null = null;
+    server.use(
+      api.query('Me', ({ request }) => {
+        sent = request.headers.get('x-correlation-id');
+        return appSyncError('InternalFailure', 'Internal failure');
+      }),
+    );
+
+    const error = await apiErrorOf(fetchMe());
+
+    expect(sent).not.toBeNull();
+    expect(error.correlationId).toBe(sent);
+    expect(error.isUnexpected).toBe(true);
+  });
 });
 
 describe('updateSettings', () => {

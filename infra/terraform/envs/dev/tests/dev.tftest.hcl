@@ -86,6 +86,13 @@ mock_provider "aws" {
       region = "eu-central-1"
     }
   }
+
+  # The alerts topic of the bootstrap stack (observability.tf).
+  mock_data "aws_sns_topic" {
+    defaults = {
+      arn = "arn:aws:sns:eu-central-1:123456789012:talktally-alerts"
+    }
+  }
 }
 
 # The archive is built from services/api/dist, which exists only after
@@ -1030,5 +1037,97 @@ run "change_signal_roles_have_the_boundary_and_least_privilege" {
   assert {
     condition     = aws_sqs_queue.change_signals_dlq.sqs_managed_sse_enabled && aws_sqs_queue.change_signals_dlq.message_retention_seconds == 1209600
     error_message = "The dead-letter queue must be encrypted and keep messages for 14 days."
+  }
+}
+
+run "alarms_email_the_owner_through_the_alerts_topic" {
+  command = apply
+
+  assert {
+    condition     = toset(keys(aws_cloudwatch_metric_alarm.main)) == toset(["api-errors", "graphql-5xx", "change-signals-dlq"])
+    error_message = "dev must alarm on Lambda errors, GraphQL server errors and the change signals dead-letter queue."
+  }
+
+  assert {
+    condition = alltrue([
+      for alarm in aws_cloudwatch_metric_alarm.main :
+      alarm.alarm_actions == toset(["arn:aws:sns:eu-central-1:123456789012:talktally-alerts"]) &&
+      alarm.ok_actions == toset(["arn:aws:sns:eu-central-1:123456789012:talktally-alerts"])
+    ])
+    error_message = "Every alarm must email through the alerts topic when it fires and when it is OK again."
+  }
+
+  assert {
+    condition = alltrue([
+      for alarm in aws_cloudwatch_metric_alarm.main :
+      alarm.comparison_operator == "GreaterThanOrEqualToThreshold" && alarm.threshold == 1 && alarm.evaluation_periods == 1 && alarm.period == 300
+    ])
+    error_message = "Every alarm must fire on the first error or message within five minutes."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.main["api-errors"].namespace == "AWS/Lambda" &&
+      aws_cloudwatch_metric_alarm.main["api-errors"].metric_name == "Errors" &&
+      aws_cloudwatch_metric_alarm.main["api-errors"].dimensions == tomap({ FunctionName = "talktally-dev-api" })
+    )
+    error_message = "The Lambda alarm must watch the errors of the resolver Lambda."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.main["graphql-5xx"].namespace == "AWS/AppSync" &&
+      aws_cloudwatch_metric_alarm.main["graphql-5xx"].metric_name == "5XXError" &&
+      aws_cloudwatch_metric_alarm.main["graphql-5xx"].dimensions == tomap({ GraphQLAPIId = aws_appsync_graphql_api.main.id })
+    )
+    error_message = "The GraphQL alarm must watch the server errors of the API."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.main["change-signals-dlq"].namespace == "AWS/SQS" &&
+      aws_cloudwatch_metric_alarm.main["change-signals-dlq"].metric_name == "ApproximateNumberOfMessagesVisible" &&
+      aws_cloudwatch_metric_alarm.main["change-signals-dlq"].dimensions == tomap({ QueueName = "talktally-dev-change-signals-dlq" }) &&
+      aws_cloudwatch_metric_alarm.main["change-signals-dlq"].treat_missing_data == "ignore"
+    )
+    error_message = "The queue alarm must watch the messages of the dead-letter queue and keep its state while SQS sends no metrics."
+  }
+}
+
+run "dashboard_shows_the_alarms_api_and_change_signals" {
+  command = apply
+
+  assert {
+    condition     = aws_cloudwatch_dashboard.main.dashboard_name == "talktally-dev-overview"
+    error_message = "The dashboard of dev must be named talktally-dev-overview."
+  }
+
+  assert {
+    condition = toset(jsondecode(aws_cloudwatch_dashboard.main.dashboard_body).widgets[0].properties.alarms) == toset([
+      for alarm in aws_cloudwatch_metric_alarm.main : alarm.arn
+    ])
+    error_message = "The first widget must show every alarm."
+  }
+
+  assert {
+    condition = alltrue([
+      for name in [aws_appsync_graphql_api.main.id, "talktally-dev-api", "talktally-dev-changes", "talktally-dev-change-signals-dlq", "talktally-dev-events"] :
+      strcontains(aws_cloudwatch_dashboard.main.dashboard_body, name)
+    ])
+    error_message = "The dashboard must show the API, the resolver Lambda, the pipe, the rules of the bus and the dead-letter queue."
+  }
+}
+
+run "saved_query_finds_a_request_by_correlation_id" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudwatch_query_definition.request_by_correlation_id.log_group_names == tolist(["/aws/lambda/talktally-dev-api"])
+    error_message = "The query must read the log group of the resolver Lambda."
+  }
+
+  assert {
+    condition     = strcontains(aws_cloudwatch_query_definition.request_by_correlation_id.query_string, "filter correlation_id = ")
+    error_message = "The query must filter by the correlation_id key that the Lambda logs."
   }
 }

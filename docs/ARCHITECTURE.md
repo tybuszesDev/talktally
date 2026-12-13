@@ -83,4 +83,4 @@ Both environments live in one AWS account, separated by resource name prefixes (
 
 - **Security:** least-privilege IAM per function, OIDC for CI, invite-only sign-up, owner checks in every resolver and subscription, no secrets in the repository.
 - **Cost:** pay-per-request services only, budgets and anomaly alerts, quotas per user ([ADR-0002](adr/0002-serverless-aws-and-cost-guardrails.md)).
-- **Observability:** structured JSON logs, X-Ray tracing across AppSync, Lambda and Step Functions, a CloudWatch dashboard and alarms for pipeline failures.
+- **Observability:** structured JSON logs with a correlation ID from the clients, X-Ray tracing across AppSync, Lambda and Step Functions without a tracing SDK, a CloudWatch dashboard per environment and alarms that email the owner ([ADR-0015](adr/0015-observability.md), [ADR-0038](adr/0038-tracing-without-the-x-ray-sdk-and-alerts.md)).

@@ -1,6 +1,6 @@
 # ADR-0015: Observability
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR-0038](0038-tracing-without-the-x-ray-sdk-and-alerts.md) (tracing without the X-Ray SDK, correlation IDs as built, one alerts topic per account, alarms also in dev)
 - Date: 2026-11-05
 
 ## Context

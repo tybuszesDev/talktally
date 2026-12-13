@@ -103,7 +103,8 @@ resource "aws_iam_role_policy" "api" {
   })
 }
 
-# Traces to X-Ray (ADR-0015). F-26 adds the Powertools Tracer for subsegments.
+# Traces to X-Ray (ADR-0015). The function sends only its own segments: no
+# tracing SDK until OpenTelemetry is needed (ADR-0038).
 resource "aws_iam_role_policy_attachments_exclusive" "api" {
   role_name   = aws_iam_role.api.name
   policy_arns = ["arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"]

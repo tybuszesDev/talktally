@@ -71,8 +71,10 @@ resource "aws_cloudwatch_event_archive" "main" {
 # --- Dead-letter queue -----------------------------------------------------
 
 # Signals the rules could not deliver to AppSync, and batches of stream
-# records the pipe could not send to the bus. F-26b adds an alarm on it. An
-# error that AppSync returns in a GraphQL response counts as delivered.
+# records the pipe could not send to the bus. The alarm
+# talktally-dev-change-signals-dlq (observability.tf) emails the owner when a
+# message arrives. An error that AppSync returns in a GraphQL response counts
+# as delivered.
 #
 # Accepted Trivy finding AWS-0135: SQS-managed encryption (SSE-SQS) protects
 # the messages at no charge; a customer managed key adds AWS KMS charges, and

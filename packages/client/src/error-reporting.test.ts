@@ -1,8 +1,10 @@
 import type { ErrorEvent } from '@sentry/core';
 import { describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from './api';
 import { clientConfigSchema } from './config';
 import {
+  apiFailureContext,
   createTestError,
   errorReportingOptions,
   isTestErrorRequested,
@@ -159,5 +161,21 @@ describe('errorReporting in the configuration', () => {
         errorReporting: { ...dev, environment: '' },
       }),
     ).toThrow();
+  });
+});
+
+describe('apiFailureContext', () => {
+  it('tags the error type and the correlation ID of the request', () => {
+    const error = new ApiError('InternalFailure', { correlationId: 'id-1' });
+
+    expect(apiFailureContext(error)).toEqual({
+      tags: { error_type: 'InternalFailure', correlation_id: 'id-1' },
+    });
+  });
+
+  it('leaves out the correlation ID when the request had none', () => {
+    expect(apiFailureContext(new ApiError('Unknown'))).toEqual({
+      tags: { error_type: 'Unknown' },
+    });
   });
 });

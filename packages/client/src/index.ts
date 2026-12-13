@@ -15,7 +15,12 @@ export type { ChangeSignal } from './changes';
 export { isClientOutdated } from './client-version';
 export { clientConfigSchema, configureClient } from './config';
 export type { ClientConfig } from './config';
-export { createTestError, errorReportingOptions, isTestErrorRequested } from './error-reporting';
+export {
+  apiFailureContext,
+  createTestError,
+  errorReportingOptions,
+  isTestErrorRequested,
+} from './error-reporting';
 export { languageName } from './language-name';
 export {
   fetchMe,
@@ -27,3 +32,4 @@ export {
 } from './me';
 export type { Me, SettingsChanges } from './me';
 export { createQueryClient } from './query-client';
+export type { QueryClientOptions } from './query-client';

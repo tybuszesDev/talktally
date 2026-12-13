@@ -20,6 +20,10 @@ export interface Log {
   info(...content: unknown[]): void;
   warn(...content: unknown[]): void;
   error(...content: unknown[]): void;
+  /** Adds `correlation_id` to every following line, until `resetKeys`. */
+  setCorrelationId(value: unknown): void;
+  /** Removes the keys of the previous request, such as `correlation_id`. */
+  resetKeys(): void;
 }
 
 export interface Dependencies {
@@ -38,6 +42,30 @@ class ResolverFailure {
 }
 
 type Resolve = (event: AppSyncResolverEvent<Record<string, unknown>>) => Promise<unknown>;
+
+/** The header in which the clients send a new ID with every request (ADR-0015). */
+const correlationIdHeader = 'x-correlation-id';
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// AppSync's X-Ray trace header, for example `Root=1-6759…;Parent=…;Sampled=1`.
+const traceHeader = /^[\w=;.-]{1,256}$/;
+
+function header(event: unknown, name: string): unknown {
+  const request = (event as { request?: { headers?: Record<string, unknown> } } | null)?.request;
+  return request?.headers?.[name];
+}
+
+/**
+ * The correlation ID of a request: the client's ID when it is a UUID, otherwise the X-Ray trace
+ * header that AppSync adds. Anything else in the headers is ignored, so a caller cannot write
+ * arbitrary text into the logs.
+ */
+function correlationIdOf(event: unknown): string | undefined {
+  const fromClient = header(event, correlationIdHeader);
+  if (typeof fromClient === 'string' && uuid.test(fromClient)) return fromClient.toLowerCase();
+  const trace = header(event, 'x-amzn-trace-id');
+  return typeof trace === 'string' && traceHeader.test(trace) ? trace : undefined;
+}
 
 /**
  * Logs a failure and returns the error the client sees: a `ClientError` as it is, anything else
@@ -59,10 +87,13 @@ export function createHandler({ log, settings, clientVersion }: Dependencies): H
   function on(typeName: 'Query' | 'Mutation', fieldName: string, resolve: Resolve): void {
     app.resolver(
       async (_args, { event }) => {
+        const field = `${event.info.parentTypeName}.${event.info.fieldName}`;
         try {
-          return await resolve(event);
+          const result = await resolve(event);
+          log.info('Request completed', { field });
+          return result;
         } catch (error) {
-          return new ResolverFailure(`${event.info.parentTypeName}.${event.info.fieldName}`, error);
+          return new ResolverFailure(field, error);
         }
       },
       { typeName, fieldName },
@@ -76,6 +107,11 @@ export function createHandler({ log, settings, clientVersion }: Dependencies): H
   on('Mutation', 'updateSettings', (event) => updateSettings(event.identity, event.arguments));
 
   return async (event, context) => {
+    // A warm Lambda instance keeps the keys of the previous request.
+    log.resetKeys();
+    const correlationId = correlationIdOf(event);
+    if (correlationId !== undefined) log.setCorrelationId(correlationId);
+
     let result: unknown;
     try {
       result = await app.resolve(event, context);
