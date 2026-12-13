@@ -31,5 +31,17 @@ export {
   useUpdateSettings,
 } from './me';
 export type { Me, SettingsChanges } from './me';
+export {
+  createProject,
+  setEngagement,
+  useArchiveProject,
+  useCreateProject,
+  useProject,
+  useProjects,
+  useSetEngagement,
+  useTemplates,
+  useUpdateProject,
+} from './projects';
+export type { Project, ProjectModule, Template } from './projects';
 export { createQueryClient } from './query-client';
 export type { QueryClientOptions } from './query-client';

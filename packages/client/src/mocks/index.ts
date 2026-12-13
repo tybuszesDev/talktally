@@ -10,6 +10,7 @@ import { ws } from 'msw/ws';
 import type { ChangeSignal } from '../changes';
 import type { ClientConfig } from '../config';
 import type { MeQuery, UpdateSettingsInput } from '../generated/graphql';
+import { createProjectHandlers } from './projects';
 
 /** Configuration that points the client at the mocks. */
 export const mockClientConfig: ClientConfig = {
@@ -221,8 +222,14 @@ interface Subscriber {
  * https://docs.aws.amazon.com/appsync/latest/devguide/real-time-websocket-client.html. As in
  * AppSync, a user may subscribe only to their own signals.
  */
+/**
+ * Subscriptions by owner, shared by every set of handlers: Amplify keeps its WebSocket open after
+ * the handlers are replaced (for example by fresh ones in a test), and a subscription started on
+ * that connection must still get the signals that the current handlers send.
+ */
+const subscribers = new Map<string, Set<Subscriber>>();
+
 function createRealtimeHandler(config: ClientConfig) {
-  const subscribers = new Map<string, Set<Subscriber>>();
   const handler = ws.link(realtimeUrl(config)).addEventListener('connection', ({ client }) => {
     const own = new Set<Subscriber>();
     const send = (message: unknown) => {
@@ -350,6 +357,13 @@ export function createMockHandlers(
         changeKind: 'UPDATED',
       });
       return HttpResponse.json({ data: { updateSettings: meOf(sub) } });
+    }),
+    ...createProjectHandlers({
+      graphqlUrl: config.graphqlUrl,
+      subOf: (request) => accessTokenClaims(request)?.sub,
+      rejectUnauthorized: () => appSyncError('UnauthorizedException', 'Unauthorized', 401),
+      appSyncError,
+      publish: realtime.publish,
     }),
     realtime.handler,
   ];

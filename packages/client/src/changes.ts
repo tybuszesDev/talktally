@@ -8,6 +8,7 @@ import { subscribe } from './api';
 import { graphql } from './generated';
 import type { EntityType, OnChangeSubscription } from './generated/graphql';
 import { meQueryKey } from './me';
+import { projectsQueryKey } from './projects';
 
 export type ChangeSignal = NonNullable<OnChangeSubscription['onChange']>;
 
@@ -26,8 +27,9 @@ const onChangeSubscription = graphql(`
 /** The queries that show each type of entity. Each feature adds the types it stores. */
 const queriesOf: Record<EntityType, readonly QueryKey[]> = {
   SETTINGS: [meQueryKey],
+  // The list and every single project: a change of one project can change the others' shares.
+  PROJECT: [projectsQueryKey],
   // The API stores these since F-32; their queries come with the screens that show them.
-  PROJECT: [],
   RESOURCE: [],
   METRIC: [],
   ROUTINE: [],

@@ -27,3 +27,15 @@ export const settingsSaveFailedMessage = {
   rejected: 'This value cannot be saved. Choose another one.',
   other: 'Your change could not be saved. Check your connection and try again.',
 };
+
+export const sessionEndedMessage = 'Your session has ended. Sign in again.';
+
+export const offlineMessage = 'You are offline. This page loads when the connection is back.';
+
+/** Messages of the project screens after a failed change, by error type. */
+export const projectSaveFailedMessage = {
+  session: 'Your session has ended. Sign in again to save your change.',
+  name: 'Use a name of 1 to 200 characters on one line.',
+  changed: 'Your projects changed meanwhile, for example on another device. Try again.',
+  other: 'Your change could not be saved. Check your connection and try again.',
+};

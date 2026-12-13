@@ -1,7 +1,7 @@
 # ADR-0009: Templates configure fixed domain primitives
 
 - Status: Accepted
-- Date: 2026-11-05
+- Date: 2026-11-05, amended 2026-12-13 (F-33: the dashboard follows the enabled modules; no dashboard widgets in templates)
 
 ## Context
 
@@ -26,7 +26,8 @@ Each primitive can carry **custom attributes** whose definitions (text, number, 
 ### Templates
 
 - Defined in `packages/templates` as TypeScript objects validated by a Zod schema from `packages/domain`. Each has an `id` and a `version`.
-- A template contains: enabled modules, custom attribute definitions, seed resources and metrics (for example "Tile adhesive, 25 kg bag"; "Tiles laid, target 40 m²"), routines (for example "Check deliveries" every weekday), vocabulary and synonyms for extraction (for example "klej" → tile adhesive, "worek" → bag), terms for a Transcribe custom vocabulary, and the default dashboard widgets.
+- A template contains: enabled modules, custom attribute definitions, seed resources and metrics (for example "Tile adhesive, 25 kg bag"; "Tiles laid, target 40 m²"), routines (for example "Check deliveries" every weekday), vocabulary and synonyms for extraction (for example "klej" → tile adhesive, "worek" → bag), and terms for a Transcribe custom vocabulary.
+- The **project dashboard** shows a section for each enabled module, in a fixed order. Templates carry no dashboard widgets: the original plan listed default widgets as template content, but both MVP templates enable every module and would show the same dashboard. A template field for widgets is added, with the project copying it like the other seeds, once a template needs a different layout (amended 2026-12-13, F-33).
 - **Creating a project from a template copies** the seeds into the project and records the template ID and version. Later template versions do not change existing projects.
 - MVP templates: **Blank** and **Renovation**. Post-MVP: **Software developer**, **Sales**, and user-defined templates ("save project as template").
 - If a later template needs a concept that the primitives cannot express (for example a sales pipeline with stages), a new ADR either extends an existing primitive or adds a new one.

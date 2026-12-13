@@ -515,6 +515,12 @@ importers:
       '@talktally/config':
         specifier: workspace:*
         version: link:../config
+      '@talktally/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@talktally/templates':
+        specifier: workspace:*
+        version: link:../templates
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
