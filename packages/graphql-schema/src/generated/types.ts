@@ -40,13 +40,27 @@ export type ChangeSignalInput = {
   projectId?: InputMaybe<Scalars['ID']['input']>;
 };
 
+export type CreateProjectInput = {
+  name: Scalars['String']['input'];
+  templateId: Scalars['ID']['input'];
+};
+
 export type DailyCapacity = {
   __typename?: 'DailyCapacity';
   defaultMinutes: Scalars['Int']['output'];
   weekdayOverrides: Array<WeekdayMinutes>;
 };
 
+export type EngagementInput = {
+  engagementPercent: Scalars['Int']['input'];
+  projectId: Scalars['ID']['input'];
+};
+
 export type EntityType =
+  | 'METRIC'
+  | 'PROJECT'
+  | 'RESOURCE'
+  | 'ROUTINE'
   | 'SETTINGS';
 
 export type Me = {
@@ -58,8 +72,22 @@ export type Me = {
 
 export type Mutation = {
   __typename?: 'Mutation';
+  archiveProject: Project;
+  createProject: Project;
   publishChange?: Maybe<ChangeSignal>;
+  setEngagement: Array<Project>;
+  updateProject: Project;
   updateSettings: Me;
+};
+
+
+export type MutationArchiveProjectArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationCreateProjectArgs = {
+  input: CreateProjectInput;
 };
 
 
@@ -68,13 +96,60 @@ export type MutationPublishChangeArgs = {
 };
 
 
+export type MutationSetEngagementArgs = {
+  input: Array<EngagementInput>;
+};
+
+
+export type MutationUpdateProjectArgs = {
+  input: UpdateProjectInput;
+};
+
+
 export type MutationUpdateSettingsArgs = {
   input: UpdateSettingsInput;
 };
 
+export type Project = {
+  __typename?: 'Project';
+  createdAt: Scalars['AWSDateTime']['output'];
+  engagementPercent: Scalars['Int']['output'];
+  id: Scalars['ID']['output'];
+  modules: Array<ProjectModule>;
+  name: Scalars['String']['output'];
+  status: ProjectStatus;
+  templateId: Scalars['ID']['output'];
+  templateVersion: Scalars['Int']['output'];
+  updatedAt: Scalars['AWSDateTime']['output'];
+  version: Scalars['Int']['output'];
+};
+
+export type ProjectModule =
+  | 'metrics'
+  | 'resources'
+  | 'routines'
+  | 'workItems';
+
+export type ProjectStatus =
+  | 'ACTIVE'
+  | 'ARCHIVED';
+
 export type Query = {
   __typename?: 'Query';
   me: Me;
+  project?: Maybe<Project>;
+  projects: Array<Project>;
+  templates: Array<Template>;
+};
+
+
+export type QueryProjectArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryProjectsArgs = {
+  status?: InputMaybe<ProjectStatus>;
 };
 
 export type Settings = {
@@ -94,6 +169,20 @@ export type Subscription = {
 
 export type SubscriptionOnChangeArgs = {
   ownerId: Scalars['ID']['input'];
+};
+
+export type Template = {
+  __typename?: 'Template';
+  description: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  modules: Array<ProjectModule>;
+  name: Scalars['String']['output'];
+  version: Scalars['Int']['output'];
+};
+
+export type UpdateProjectInput = {
+  id: Scalars['ID']['input'];
+  name?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type UpdateSettingsInput = {

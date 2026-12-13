@@ -100,7 +100,7 @@ describe('watchChanges', () => {
     const queryClient = cachedQueries();
     stop = watchChanges(queryClient, owner);
 
-    current().observer.next(signal({ entityType: 'PROJECT' as ChangeSignal['entityType'] }));
+    current().observer.next(signal({ entityType: 'WORK_ITEM' as ChangeSignal['entityType'] }));
 
     expect(isStale(queryClient, meQueryKey)).toBe(true);
   });

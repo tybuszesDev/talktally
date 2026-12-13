@@ -26,6 +26,11 @@ const onChangeSubscription = graphql(`
 /** The queries that show each type of entity. Each feature adds the types it stores. */
 const queriesOf: Record<EntityType, readonly QueryKey[]> = {
   SETTINGS: [meQueryKey],
+  // The API stores these since F-32; their queries come with the screens that show them.
+  PROJECT: [],
+  RESOURCE: [],
+  METRIC: [],
+  ROUTINE: [],
 };
 
 /** Every query of the user's data. */

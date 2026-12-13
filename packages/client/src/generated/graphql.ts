@@ -10,6 +10,10 @@ export type ChangeKind =
   | 'UPDATED';
 
 export type EntityType =
+  | 'METRIC'
+  | 'PROJECT'
+  | 'RESOURCE'
+  | 'ROUTINE'
   | 'SETTINGS';
 
 export type UpdateSettingsInput = {
