@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/tybuszesDev/talktally/compare/v0.13.2...v0.14.0) (2026-12-13)
+
+
+### Features
+
+* add tracing, correlation IDs, dashboard and alarms ([#158](https://github.com/tybuszesDev/talktally/issues/158)) ([355b387](https://github.com/tybuszesDev/talktally/commit/355b387badc2694a1b3546694165c87927b41c93))
+
 ## [0.13.2](https://github.com/tybuszesDev/talktally/compare/v0.13.1...v0.13.2) (2026-12-12)
 
 
