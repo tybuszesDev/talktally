@@ -170,9 +170,9 @@ locals {
         stat   = "Sum"
         period = 300
         metrics = [
-          # Dimensions as documented per metric:
-          # https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes-monitoring.html
-          ["AWS/EventBridge/Pipes", "Invocations", "AwsAccountId", data.aws_caller_identity.current.account_id, "PipeName", aws_pipes_pipe.changes.name, { label = "Pipe invocations" }],
+          # Pipes publishes Invocations with PipeName alone (list-metrics on
+          # dev, 2026-12-13), although its docs also list AwsAccountId.
+          ["AWS/EventBridge/Pipes", "Invocations", "PipeName", aws_pipes_pipe.changes.name, { label = "Pipe invocations" }],
           ["AWS/EventBridge/Pipes", "ExecutionFailed", "PipeName", aws_pipes_pipe.changes.name, { label = "Pipe failures" }],
           [{
             # Rules of a custom bus report by bus and rule name; a search

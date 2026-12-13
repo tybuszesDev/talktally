@@ -1117,15 +1117,16 @@ run "dashboard_shows_the_alarms_api_and_change_signals" {
     error_message = "The dashboard must show the API, the resolver Lambda, the pipe, the rules of the bus and the dead-letter queue."
   }
 
-  # Metrics are matched by their exact set of dimensions: AppSync's Requests
-  # has none per API, and the pipe's Invocations also has AwsAccountId.
+  # Metrics are matched by their exact set of dimensions, as list-metrics
+  # shows them on dev: AppSync's Requests has only Region, and the pipe's
+  # Invocations has only PipeName.
   assert {
     condition = (
       !strcontains(aws_cloudwatch_dashboard.main.dashboard_body, "\"AWS/AppSync\",\"Requests\"") &&
       strcontains(aws_cloudwatch_dashboard.main.dashboard_body, trimsuffix(jsonencode(["AWS/AppSync", "Latency", "GraphQLAPIId", aws_appsync_graphql_api.main.id]), "]")) &&
-      strcontains(aws_cloudwatch_dashboard.main.dashboard_body, trimsuffix(jsonencode(["AWS/EventBridge/Pipes", "Invocations", "AwsAccountId", "123456789012", "PipeName", "talktally-dev-changes"]), "]"))
+      strcontains(aws_cloudwatch_dashboard.main.dashboard_body, trimsuffix(jsonencode(["AWS/EventBridge/Pipes", "Invocations", "PipeName", "talktally-dev-changes"]), "]"))
     )
-    error_message = "The dashboard must count the API's requests with the Latency sample count and select the pipe's invocations with AwsAccountId and PipeName."
+    error_message = "The dashboard must count the API's requests with the Latency sample count and select the pipe's invocations by PipeName."
   }
 }
 
