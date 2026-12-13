@@ -11,7 +11,7 @@
 - **Quantities** are exact decimals. DynamoDB stores numbers as exact decimals; the repository reads them without converting to JavaScript floats, and `packages/domain` calculates with [big.js](https://mikemcl.github.io/big.js/). In code a quantity is a decimal string in canonical form (`3.5`, never `3.50`, `+3.5` or `3.5e0`), so equal quantities are equal strings; it has at most 38 significant digits, the precision of a DynamoDB number.
 - **Units** come from a fixed list in `packages/domain`: `piece`, `bag`, `pack`, `tube`, `roll`, `m`, `m2`, `m3`, `l`, `kg`, `hour`. Each unit has Polish and English aliases for extraction ("worek" → `bag`, "metr kwadratowy" / "m²" → `m2`, "kartusz" → `tube`). There is no conversion between units in the MVP; a mismatch becomes a clarification.
 - **No hard deletes** in normal use: projects are archived, work items are cancelled. Hard deletion happens only for entry deletion and account deletion.
-- **Optimistic locking:** mutable items (projects, work items, resources, metrics, entries, plan items and routines) carry `createdAt`, `updatedAt` and `version`; every update has a condition on `version`.
+- **Optimistic locking:** mutable items (projects, work items, resources, metrics, entries, plan items and routines) carry `createdAt`, `updatedAt` and `version`; every update has a condition on `version`. A request that loses that race fails with the error type `Conflict`, and the client reloads and retries.
 - **Ownership:** items below a project also store `projectId` and `ownerId` (see the notes under [DynamoDB key design](#dynamodb-key-design)).
 
 ## Entities
@@ -172,8 +172,9 @@ The user divides their attention between projects with **engagement percentages*
 
 **Rules**
 
-- Engagement of all active projects sums to 100%. A new project starts at 0% and is not planned until the user gives it a share.
-- When a project is archived, its share is redistributed to the other active projects in proportion to their current shares. The user can adjust it afterwards.
+- Engagement of all active projects sums to 100% (while at least one project is active). The first active project starts at 100%; a later one starts at 0% and is not planned until the user gives it a share. In general a new project gets what the active projects leave free (`newProjectShare` in `packages/domain`).
+- `setEngagement` sets all shares at once: every active project exactly once, whole numbers from 0 to 100, a total of 100. It writes the changed projects in one transaction, which also checks that the unchanged ones were not changed meanwhile.
+- When a project is archived, its share is redistributed to the other active projects in proportion to their current shares, rounded to whole percent with the largest remainder method (ties go to the older project). If they are all at 0%, the share is split evenly. The user can adjust it afterwards. Archiving an archived project changes nothing.
 - A project at 0% is paused: it keeps its data but receives no plan suggestions.
 
 **Algorithm** (the same principle as ADR-0008: code decides the numbers, AI chooses the content)
@@ -312,7 +313,7 @@ DynamoDB Streams → EventBridge Pipes → event bus → rule → AppSync publis
 
 The shape of the API, not the final schema. Pagination uses `first` / `after` cursors. `Operation.payload` is `AWSJSON`; clients validate it with the same Zod schemas as the server (`packages/domain`), which avoids a large GraphQL union of payload types.
 
-The implemented part lives in [packages/graphql-schema/schema.graphql](../packages/graphql-schema/schema.graphql) and replaces the draft for those types. So far: `Query.me` with `Me` (`id`, `minimumClientVersion`, `settings`) and the [user settings](#user-settings) except `quotas`, `Mutation.updateSettings` for the time zone and the dictation language (a field left out stays as it is; `null` returns it to its default), and the change signals: `Mutation.publishChange` (IAM), `Subscription.onChange(ownerId)` and `ChangeSignal`, with `EntityType` `SETTINGS` so far. AppSync requires the subscription to return the mutation's type, so both return a nullable `ChangeSignal`. GraphQL has no map type, so `weekdayOverrides` is a list of `{ weekday, minutes }`.
+The implemented part lives in [packages/graphql-schema/schema.graphql](../packages/graphql-schema/schema.graphql) and replaces the draft for those types. So far: `Query.me` with `Me` (`id`, `minimumClientVersion`, `settings`) and the [user settings](#user-settings) except `quotas`, `Mutation.updateSettings` for the time zone and the dictation language (a field left out stays as it is; `null` returns it to its default), the change signals: `Mutation.publishChange` (IAM), `Subscription.onChange(ownerId)` and `ChangeSignal`, and projects (F-32): `Query.templates`, `Query.projects(status)`, `Query.project(id)` (null for an ID the caller has no project with), `Mutation.createProject`, `updateProject` (the name so far), `archiveProject` and `setEngagement`. `Project` has the template as `templateId` and `templateVersion` instead of the draft's `TemplateRef`; its other fields come with their features. `EntityType` so far: `SETTINGS`, `PROJECT`, and `RESOURCE`, `METRIC` and `ROUTINE` for the seed items a new project starts with. AppSync requires the subscription to return the mutation's type, so both return a nullable `ChangeSignal`. GraphQL has no map type, so `weekdayOverrides` is a list of `{ weekday, minutes }`.
 
 ```graphql
 type Query {

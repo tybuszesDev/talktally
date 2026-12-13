@@ -60,6 +60,9 @@ export {
 } from './project';
 export type { Project, ProjectModule, VocabularyTerm } from './project';
 
+export { engagementIssue, newProjectShare, redistributeArchivedShare } from './engagement';
+export type { EngagementIssue, EngagementShare } from './engagement';
+
 export { instantiateTemplate, templateIdSchema, templateSchema } from './template';
 export type {
   ProjectFromTemplate,
