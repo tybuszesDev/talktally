@@ -40,8 +40,14 @@ export function project(overrides: Partial<Project> = {}): Project {
   };
 }
 
-/** Identity of a Cognito user pools caller, shaped as AppSync sends it. */
-export function cognitoIdentity(sub: string = userId): AppSyncIdentity {
+/**
+ * Identity of a Cognito user pools caller, shaped as AppSync sends it, with the groups of the
+ * `cognito:groups` claim (`null` for a user in no group).
+ */
+export function cognitoIdentity(
+  sub: string = userId,
+  groups: string[] | null = null,
+): AppSyncIdentity {
   return {
     sub,
     issuer: 'https://cognito-idp.eu-central-1.amazonaws.com/eu-central-1_example',
@@ -49,7 +55,7 @@ export function cognitoIdentity(sub: string = userId): AppSyncIdentity {
     claims: { sub, email: 'user@example.com' },
     sourceIp: ['192.0.2.1'],
     defaultAuthStrategy: 'ALLOW',
-    groups: null,
+    groups,
   };
 }
 

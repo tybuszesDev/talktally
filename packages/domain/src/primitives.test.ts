@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   idSchema,
   isUnique,
+  localDateAt,
   localDateSchema,
   nameSchema,
   textSchema,
@@ -45,6 +46,28 @@ describe('timestampSchema', () => {
       expect(timestampSchema.safeParse(value).success).toBe(false);
     },
   );
+});
+
+describe('localDateAt', () => {
+  it('gives the date in the time zone, which can differ from the UTC date', () => {
+    expect(localDateAt('2026-12-29T22:30:00Z', 'Europe/Warsaw')).toBe('2026-12-29');
+    expect(localDateAt('2026-12-29T23:30:00Z', 'Europe/Warsaw')).toBe('2026-12-30');
+    expect(localDateAt('2026-12-30T03:00:00Z', 'America/New_York')).toBe('2026-12-29');
+  });
+
+  it('follows daylight saving time', () => {
+    expect(localDateAt('2026-07-01T22:30:00Z', 'Europe/Warsaw')).toBe('2026-07-02');
+  });
+
+  it('returns a valid local date', () => {
+    expect(localDateSchema.safeParse(localDateAt('2026-01-05T00:00:00Z', 'UTC')).success).toBe(
+      true,
+    );
+  });
+
+  it('throws for an unknown time zone', () => {
+    expect(() => localDateAt('2026-12-29T12:00:00Z', 'Mars/Olympus')).toThrow(RangeError);
+  });
 });
 
 describe('localDateSchema', () => {

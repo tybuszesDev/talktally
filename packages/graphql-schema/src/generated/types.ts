@@ -40,6 +40,11 @@ export type ChangeSignalInput = {
   projectId?: InputMaybe<Scalars['ID']['input']>;
 };
 
+export type CreateEntryUploadInput = {
+  contentType: Scalars['String']['input'];
+  projectId: Scalars['ID']['input'];
+};
+
 export type CreateProjectInput = {
   name: Scalars['String']['input'];
   templateId: Scalars['ID']['input'];
@@ -57,22 +62,61 @@ export type EngagementInput = {
 };
 
 export type EntityType =
+  | 'ENTRY'
   | 'METRIC'
   | 'PROJECT'
   | 'RESOURCE'
   | 'ROUTINE'
   | 'SETTINGS';
 
+export type Entry = {
+  __typename?: 'Entry';
+  createdAt: Scalars['AWSDateTime']['output'];
+  id: Scalars['ID']['output'];
+  occurredOn: Scalars['AWSDate']['output'];
+  projectId: Scalars['ID']['output'];
+  source: EntrySource;
+  status: EntryStatus;
+  updatedAt: Scalars['AWSDateTime']['output'];
+  version: Scalars['Int']['output'];
+};
+
+export type EntrySource =
+  | 'TEXT'
+  | 'VOICE';
+
+export type EntryStatus =
+  | 'APPLIED'
+  | 'EXTRACTING'
+  | 'FAILED'
+  | 'NEEDS_REVIEW'
+  | 'TRANSCRIBING'
+  | 'UPLOADING';
+
+export type EntryUpload = {
+  __typename?: 'EntryUpload';
+  entry: Entry;
+  upload: PresignedPost;
+};
+
+export type FormField = {
+  __typename?: 'FormField';
+  name: Scalars['String']['output'];
+  value: Scalars['String']['output'];
+};
+
 export type Me = {
   __typename?: 'Me';
   id: Scalars['ID']['output'];
   minimumClientVersion: Scalars['String']['output'];
+  quotas: Quotas;
   settings: Settings;
 };
 
 export type Mutation = {
   __typename?: 'Mutation';
   archiveProject: Project;
+  createEntryUpload: EntryUpload;
   createProject: Project;
   publishChange?: Maybe<ChangeSignal>;
   setEngagement: Array<Project>;
@@ -83,6 +127,11 @@ export type Mutation = {
 
 export type MutationArchiveProjectArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationCreateEntryUploadArgs = {
+  input: CreateEntryUploadInput;
 };
 
 
@@ -108,6 +157,14 @@ export type MutationUpdateProjectArgs = {
 
 export type MutationUpdateSettingsArgs = {
   input: UpdateSettingsInput;
+};
+
+export type PresignedPost = {
+  __typename?: 'PresignedPost';
+  expiresAt: Scalars['AWSDateTime']['output'];
+  fields: Array<FormField>;
+  maxBytes: Scalars['Int']['output'];
+  url: Scalars['String']['output'];
 };
 
 export type Project = {
@@ -150,6 +207,13 @@ export type QueryProjectArgs = {
 
 export type QueryProjectsArgs = {
   status?: InputMaybe<ProjectStatus>;
+};
+
+export type Quotas = {
+  __typename?: 'Quotas';
+  aiCallsPerDay: Scalars['Int']['output'];
+  dictationSecondsPerDay: Scalars['Int']['output'];
+  maxAudioSecondsPerEntry: Scalars['Int']['output'];
 };
 
 export type Settings = {

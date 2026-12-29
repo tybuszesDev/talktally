@@ -1,4 +1,9 @@
-import { defaultSettings, settingsWithDefaults, type UserSettings } from '@talktally/domain';
+import {
+  defaultSettings,
+  demoQuotas,
+  settingsWithDefaults,
+  type UserSettings,
+} from '@talktally/domain';
 import type { AppSyncIdentity } from 'aws-lambda';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +26,10 @@ function settingsRepository(settings: UserSettings = defaultSettings) {
   };
 }
 
+const unused = () => {
+  throw new Error('Not used by these fields');
+};
+
 function clientVersion(version = '1.2.0'): ClientVersionSource {
   return { minimumClientVersion: () => Promise.resolve(version) };
 }
@@ -34,7 +43,10 @@ function setup({
     log,
     settings,
     projects: memoryProjects(),
+    entries: { createUpload: unused },
+    uploadForms: unused,
     clientVersion: version,
+    demoQuotas: { maxAudioSecondsPerEntry: 60, dictationSecondsPerDay: 180, aiCallsPerDay: 5 },
     now: () => '2026-12-13T09:30:00.000Z',
     newId: () => '01JF0000000000000000000000',
   });
@@ -66,7 +78,31 @@ describe('Query.me', () => {
         dailyCapacity: { defaultMinutes: 240, weekdayOverrides: [] },
         activeProjectId: null,
       },
+      quotas: { maxAudioSecondsPerEntry: 600, dictationSecondsPerDay: 1800, aiCallsPerDay: 50 },
     });
+  });
+
+  it('returns the configured demo quotas to a member of the group demo (ADR-0039)', async () => {
+    const { handler } = setup();
+    const me = await handler(
+      appSyncEvent({ identity: cognitoIdentity(userId, ['demo']) }),
+      lambdaContext(),
+    );
+
+    expect(me).toMatchObject({
+      quotas: { maxAudioSecondsPerEntry: 60, dictationSecondsPerDay: 180, aiCallsPerDay: 5 },
+    });
+  });
+
+  it('returns the default quotas to members of other groups', async () => {
+    const { handler } = setup();
+    const me = await handler(
+      appSyncEvent({ identity: cognitoIdentity(userId, ['admins']) }),
+      lambdaContext(),
+    );
+
+    expect(me).toMatchObject({ quotas: { maxAudioSecondsPerEntry: 600 } });
+    expect(me).not.toMatchObject({ quotas: demoQuotas });
   });
 
   it('returns the settings the user has set', async () => {
@@ -155,6 +191,7 @@ describe('Mutation.updateSettings', () => {
       id: userId,
       minimumClientVersion: '1.2.0',
       settings: { timeZone: 'America/New_York', dictationLanguage: 'pl-PL' },
+      quotas: { maxAudioSecondsPerEntry: 600, dictationSecondsPerDay: 1800, aiCallsPerDay: 50 },
     });
   });
 

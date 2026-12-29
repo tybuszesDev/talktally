@@ -38,6 +38,12 @@ type Mutation {
   # first. Every active project is listed exactly once and the shares sum to 100.
   setEngagement(input: [EngagementInput!]!): [Project!]! @aws_cognito_user_pools
 
+  # Creates a voice entry in an active project of the caller, in status UPLOADING, and returns it
+  # with the form to upload its recording to (ADR-0031, ADR-0039). The pipeline starts when the
+  # upload arrives. Fails with QuotaExceeded while the caller's dictation time of today is used
+  # up, and with ValidationFailed for an archived project or a content type it does not accept.
+  createEntryUpload(input: CreateEntryUploadInput!): EntryUpload! @aws_cognito_user_pools
+
   # Sends a change signal to the owner's onChange subscriptions. Called only by the EventBridge
   # rules of the change stream (ADR-0018); clients cannot call it. Resolved in AppSync itself.
   publishChange(input: ChangeSignalInput!): ChangeSignal @aws_iam
@@ -74,7 +80,7 @@ input ChangeSignalInput {
 # The types of entities that send signals; each feature adds the types it stores (ADR-0020).
 # SETTINGS: the user's settings, with the user's `sub` as `entityId`.
 # PROJECT: a project; its signal has no `projectId`.
-# RESOURCE, METRIC, ROUTINE: items of a project, with the project as `projectId`.
+# RESOURCE, METRIC, ROUTINE, ENTRY: items of a project, with the project as `projectId`.
 # No comments inside an enum body: AppSync reads their words as enum values (#152).
 enum EntityType {
   SETTINGS
@@ -82,6 +88,7 @@ enum EntityType {
   RESOURCE
   METRIC
   ROUTINE
+  ENTRY
 }
 
 enum ChangeKind {
@@ -105,6 +112,18 @@ type Me @aws_cognito_user_pools {
   minimumClientVersion: String!
   # Stored settings; fields the user never set hold the defaults from packages/domain.
   settings: Settings!
+  # The user's limits; lower for the demo account (ADR-0039).
+  quotas: Quotas!
+}
+
+# Limits per user (DOMAIN, "Quotas"). Days are counted in the user's time zone.
+type Quotas @aws_cognito_user_pools {
+  # The longest recording of one entry, in seconds; the capture app stops recording there.
+  maxAudioSecondsPerEntry: Int!
+  # Dictation time per day, in seconds.
+  dictationSecondsPerDay: Int!
+  # Extraction and plan suggestion calls per day.
+  aiCallsPerDay: Int!
 }
 
 type Settings @aws_cognito_user_pools {
@@ -205,4 +224,68 @@ input EngagementInput {
   projectId: ID!
   # A whole number from 0 to 100.
   engagementPercent: Int!
+}
+
+input CreateEntryUploadInput {
+  # An active project of the caller.
+  projectId: ID!
+  # The content type of the recording, for example `audio/webm;codecs=opus` from MediaRecorder.
+  # Parameters are ignored. Accepted: the types of `audioFormats` in packages/domain, one or more
+  # for each batch format of Amazon Transcribe (AMR, FLAC, M4A, MP3, MP4, Ogg, WebM, WAV).
+  contentType: String!
+}
+
+# A new voice entry and the form to upload its recording to.
+type EntryUpload @aws_cognito_user_pools {
+  entry: Entry!
+  upload: PresignedPost!
+}
+
+# An S3 presigned POST (ADR-0031): send every field of `fields`, then the recording as the last
+# field `file`, as multipart/form-data to `url`. S3 rejects a file of another content type or
+# larger than `maxBytes`.
+type PresignedPost @aws_cognito_user_pools {
+  url: String!
+  fields: [FormField!]!
+  # The largest file the form accepts, in bytes.
+  maxBytes: Int!
+  # The form stops working at this time; a client that has not uploaded by then asks again.
+  expiresAt: AWSDateTime!
+}
+
+type FormField @aws_cognito_user_pools {
+  name: String!
+  value: String!
+}
+
+# One dictation or text note of a project (DOMAIN, "Entry and change set"). The transcript and
+# the proposed changes are added with the pipeline.
+type Entry @aws_cognito_user_pools {
+  id: ID!
+  projectId: ID!
+  source: EntrySource!
+  status: EntryStatus!
+  # The day the entry describes, in the user's time zone.
+  occurredOn: AWSDate!
+  createdAt: AWSDateTime!
+  updatedAt: AWSDateTime!
+  # Goes up with every change of the entry.
+  version: Int!
+}
+
+# VOICE: a dictation; TEXT: a typed note.
+enum EntrySource {
+  VOICE
+  TEXT
+}
+
+# The steps of the pipeline (ADR-0007): UPLOADING until the recording arrives, then
+# TRANSCRIBING, EXTRACTING and one of NEEDS_REVIEW, APPLIED or FAILED.
+enum EntryStatus {
+  UPLOADING
+  TRANSCRIBING
+  EXTRACTING
+  NEEDS_REVIEW
+  APPLIED
+  FAILED
 }

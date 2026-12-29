@@ -132,3 +132,13 @@ resource "aws_cognito_user_pool_client" "app" {
     refresh_token = "days"
   }
 }
+
+# The demo account for portfolio visitors (ADR-0039). Members get the demo
+# quotas from the API (DEMO_QUOTAS in api.tf) through the cognito:groups claim
+# of their tokens; F-63 adds the demo user. Membership survives the nightly
+# reset of the demo data.
+resource "aws_cognito_user_group" "demo" {
+  name         = "demo"
+  user_pool_id = aws_cognito_user_pool.users.id
+  description  = "The demo account; members get the demo quotas."
+}

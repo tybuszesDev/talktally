@@ -46,6 +46,23 @@ mock_provider "aws" {
     }
   }
 
+  # The demo group checks the format of the user pool ID.
+  mock_resource "aws_cognito_user_pool" {
+    defaults = {
+      id = "eu-central-1_example"
+    }
+  }
+
+  # The capture app's Content Security Policy names the bucket's regional
+  # endpoint, which the static-site module checks for a host name.
+  mock_resource "aws_s3_bucket" {
+    defaults = {
+      arn                         = "arn:aws:s3:::talktally-dev-audio-example"
+      id                          = "talktally-dev-audio-example"
+      bucket_regional_domain_name = "talktally-dev-audio-example.s3.eu-central-1.amazonaws.com"
+    }
+  }
+
   mock_resource "aws_sqs_queue" {
     defaults = {
       arn = "arn:aws:sqs:eu-central-1:123456789012:talktally-dev-change-signals-dlq"
@@ -406,7 +423,9 @@ run "table_is_protected_from_deletion" {
 
 # Resolver Lambda (ADR-0005, ADR-0035).
 run "api_function_runs_the_bundle_on_node_24_arm64" {
-  command = plan
+  # Apply with the mocked provider: the environment names the bucket, whose
+  # name a plan does not know yet.
+  command = apply
 
   assert {
     condition     = aws_lambda_function.api.function_name == "talktally-dev-api"
@@ -447,10 +466,12 @@ run "api_function_runs_the_bundle_on_node_24_arm64" {
     condition = aws_lambda_function.api.environment[0].variables == tomap({
       TABLE_NAME                       = "talktally-dev-main"
       MINIMUM_CLIENT_VERSION_PARAMETER = "/talktally-dev-api/minimum-client-version"
+      AUDIO_BUCKET                     = "talktally-dev-audio-example"
+      DEMO_QUOTAS                      = jsonencode({ maxAudioSecondsPerEntry = 120, dictationSecondsPerDay = 300, aiCallsPerDay = 10 })
       POWERTOOLS_SERVICE_NAME          = "api"
       POWERTOOLS_LOG_LEVEL             = "INFO"
     })
-    error_message = "The function must get the table, the parameter, the service name and log level INFO, and nothing else."
+    error_message = "The function must get the table, the parameter, the audio bucket, the demo quotas of DOMAIN, the service name and log level INFO, and nothing else."
   }
 }
 
@@ -516,10 +537,11 @@ run "api_role_has_the_boundary_and_least_privilege" {
       } == {
       ReadItems                = ["Allow", ["dynamodb:GetItem", "dynamodb:Query"], aws_dynamodb_table.main.arn]
       WriteItems               = ["Allow", ["dynamodb:ConditionCheckItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], aws_dynamodb_table.main.arn]
+      SignUploads              = ["Allow", ["s3:PutObject"], "arn:aws:s3:::talktally-dev-audio-example/uploads/*"]
       ReadMinimumClientVersion = ["Allow", ["ssm:GetParameter"], aws_ssm_parameter.minimum_client_version.arn]
       WriteLogs                = ["Allow", ["logs:CreateLogStream", "logs:PutLogEvents"], "${aws_cloudwatch_log_group.api.arn}:log-stream:*"]
     }
-    error_message = "The role may only read, query and write items of the table, read the parameter and write its own logs."
+    error_message = "The role may only read, query and write items of the table, sign uploads under uploads/, read the parameter and write its own logs."
   }
 
   assert {
@@ -602,6 +624,7 @@ run "graphql_api_resolves_fields_with_the_lambda" {
   assert {
     condition = keys(aws_appsync_resolver.lambda) == [
       "Mutation.archiveProject",
+      "Mutation.createEntryUpload",
       "Mutation.createProject",
       "Mutation.setEngagement",
       "Mutation.updateProject",
@@ -611,7 +634,7 @@ run "graphql_api_resolves_fields_with_the_lambda" {
       "Query.projects",
       "Query.templates",
     ]
-    error_message = "The settings and project fields must be resolved by the Lambda."
+    error_message = "The settings, project and entry fields must be resolved by the Lambda."
   }
 }
 
@@ -732,10 +755,15 @@ run "apps_are_hosted_on_dev_subdomains" {
     error_message = "The capture app must be served on capture.dev.talktally.tybu.me."
   }
 
-  # Both apps call the same API with the same client package.
+  # Both apps call the same API with the same client package; only the capture
+  # app uploads recordings, straight to the audio bucket (ADR-0039).
   assert {
-    condition     = module.capture.content_security_policy == module.web.content_security_policy
-    error_message = "The capture app must have the web app's Content Security Policy."
+    condition = module.capture.content_security_policy == replace(
+      module.web.content_security_policy,
+      "https://o4512540168355840.ingest.de.sentry.io;",
+      "https://o4512540168355840.ingest.de.sentry.io https://talktally-dev-audio-example.s3.eu-central-1.amazonaws.com;",
+    )
+    error_message = "The capture app must have the web app's Content Security Policy plus connections to the audio bucket."
   }
 
   # The Content Security Policy lets the app reach only Cognito, AppSync (with
@@ -1151,5 +1179,104 @@ run "saved_query_finds_a_request_by_correlation_id" {
   assert {
     condition     = strcontains(aws_cloudwatch_query_definition.request_by_correlation_id.query_string, "filter correlation_id = ")
     error_message = "The query must filter by the correlation_id key that the Lambda logs."
+  }
+}
+
+# Audio bucket (ADR-0031, ADR-0039).
+run "audio_bucket_is_private_and_protected" {
+  command = apply
+
+  assert {
+    condition     = aws_s3_bucket.audio.bucket_prefix == "talktally-dev-audio-"
+    error_message = "The audio bucket must be named talktally-dev-audio-<suffix>."
+  }
+
+  assert {
+    condition = (
+      aws_s3_bucket_public_access_block.audio.block_public_acls
+      && aws_s3_bucket_public_access_block.audio.block_public_policy
+      && aws_s3_bucket_public_access_block.audio.ignore_public_acls
+      && aws_s3_bucket_public_access_block.audio.restrict_public_buckets
+      && aws_s3_bucket_ownership_controls.audio.rule[0].object_ownership == "BucketOwnerEnforced"
+    )
+    error_message = "The audio bucket must block all public access and disable ACLs."
+  }
+
+  assert {
+    condition     = one(aws_s3_bucket_server_side_encryption_configuration.audio.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "AES256"
+    error_message = "Recordings must be encrypted at rest (SSE-S3)."
+  }
+
+  assert {
+    condition = jsondecode(aws_s3_bucket_policy.audio.policy).Statement == [
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource  = ["arn:aws:s3:::talktally-dev-audio-example", "arn:aws:s3:::talktally-dev-audio-example/*"]
+        Condition = { Bool = { "aws:SecureTransport" = "false" } }
+      },
+    ]
+    error_message = "The bucket policy must only deny requests without TLS; access comes from IAM."
+  }
+}
+
+run "audio_bucket_accepts_browser_uploads_only_from_the_capture_app" {
+  command = apply
+
+  assert {
+    condition = (
+      length(aws_s3_bucket_cors_configuration.audio.cors_rule) == 1
+      && one(aws_s3_bucket_cors_configuration.audio.cors_rule).allowed_methods == toset(["POST"])
+      && one(aws_s3_bucket_cors_configuration.audio.cors_rule).allowed_origins == toset([
+        "https://capture.dev.talktally.tybu.me",
+        "http://localhost:5175",
+      ])
+      && one(aws_s3_bucket_cors_configuration.audio.cors_rule).allowed_headers == null
+    )
+    error_message = "Browsers may only POST, and only from the capture app on dev and its local development server (ADR-0033)."
+  }
+}
+
+run "audio_bucket_expires_uploads_and_archives_recordings" {
+  command = apply
+
+  assert {
+    condition = {
+      for rule in aws_s3_bucket_lifecycle_configuration.audio.rule : rule.id => {
+        status     = rule.status
+        prefix     = one(rule.filter).prefix
+        expiration = [for expiration in rule.expiration : expiration.days]
+        transition = [for transition in rule.transition : [transition.days, transition.storage_class]]
+      }
+      } == {
+      expire-uploads = {
+        status     = "Enabled"
+        prefix     = "uploads/"
+        expiration = [1]
+        transition = []
+      }
+      archive-recordings = {
+        status     = "Enabled"
+        prefix     = "users/"
+        expiration = []
+        transition = [[30, "DEEP_ARCHIVE"]]
+      }
+    }
+    error_message = "Unprocessed uploads must expire after a day and recordings move to Deep Archive after 30 days (ADR-0007, ADR-0039)."
+  }
+}
+
+run "demo_group_exists_in_the_user_pool" {
+  command = apply
+
+  assert {
+    condition = (
+      aws_cognito_user_group.demo.name == "demo"
+      && aws_cognito_user_group.demo.user_pool_id == aws_cognito_user_pool.users.id
+      && aws_cognito_user_group.demo.role_arn == null
+    )
+    error_message = "The user pool must have the group demo, without an IAM role (ADR-0039)."
   }
 }

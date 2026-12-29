@@ -41,7 +41,7 @@ A lightweight threat model (STRIDE) for TalkTally. Update it when a change touch
 
 ### Tampering
 
-- Upload URLs are scoped to one object key, one content type and a maximum size. The implementation uses a presigned POST policy with `content-length-range`, because a presigned PUT cannot limit the size.
+- Upload URLs are scoped to one object key, one content type and a maximum size. The implementation uses a presigned POST policy with `content-length-range`, because a presigned PUT cannot limit the size. The policy also fixes the project ID as `x-amz-meta-project-id` and expires after 15 minutes; S3 rejects any form field the policy does not name. The resolver Lambda that signs the forms may write only under `uploads/`, and uploads that the pipeline never processed expire after a day (ADR-0039).
 - The audio bucket's CORS configuration lets browsers upload only from the capture app's origins (ADR-0033). CORS restricts browsers, not other HTTP clients, so the presigned POST policy stays the control that limits uploads.
 - Change sets are validated with Zod; referenced IDs are checked against the caller's project; DynamoDB writes use condition expressions and versions.
 - Branch protection, required checks and actions pinned by commit SHA protect the pipeline.
@@ -57,7 +57,7 @@ A lightweight threat model (STRIDE) for TalkTally. Update it when a change touch
 ### Information disclosure
 
 - Ownership is part of the DynamoDB key design; every resolver verifies the project belongs to the caller. Subscriptions are filtered by the caller's identity. Automated tests cover cross-user access (ADR-0011).
-- S3 buckets block public access; the web and capture buckets are read only through CloudFront Origin Access Control.
+- S3 buckets block public access; the web and capture buckets are read only through CloudFront Origin Access Control. The audio bucket has no public reader at all: ACLs are disabled, its policy denies requests without TLS, and only IAM roles of the account reach it.
 - The web and capture apps keep Cognito tokens in browser storage (Amplify's default, `localStorage`), which a script injected into the page could read. Each uses its own app client with 30-day refresh tokens that rotate on every refresh and that sign-out revokes; CloudFront sends a strict Content Security Policy that limits scripts, styles and fonts to the app's own origin and connections to Cognito and AppSync, so an injected script cannot load code from elsewhere or send tokens to another host; it also sends HSTS, `X-Frame-Options: DENY` and a `Permissions-Policy` that turns off the camera, the location and the microphone, which the capture app allows for itself (`microphone=(self)`, ADR-0033, ADR-0037).
 - Encryption at rest everywhere (AWS-managed keys) and TLS in transit. The DynamoDB table uses the AWS owned key, its free default; AWS managed and customer managed keys add AWS KMS charges ([DynamoDB encryption at rest](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/EncryptionAtRest.html)). One exception: the `talktally-alerts` SNS topic is not encrypted at rest. AWS Budgets cannot publish to a topic encrypted with the AWS-managed key, and a customer managed key would cost about 1 USD per month. The topic carries cost alerts only, never user content ([bootstrap README](../infra/terraform/bootstrap/README.md)).
 - Logs and Sentry events never contain transcripts, audio URLs or tokens (ADR-0015).
@@ -67,7 +67,7 @@ A lightweight threat model (STRIDE) for TalkTally. Update it when a change touch
 ### Denial of service and denial of wallet
 
 - Invite-only sign-up (ADR-0004).
-- Per-user quotas: maximum audio length per entry, dictation minutes per day, AI calls per day. The demo account has lower limits.
+- Per-user quotas: maximum audio length per entry, dictation minutes per day, AI calls per day. The demo account (Cognito group `demo`) has lower limits, which survive the nightly reset of its data (ADR-0039). `createEntryUpload` refuses new uploads once the day's dictation time is used up; the pipeline reserves the measured duration before transcription (ADR-0031).
 - Reserved concurrency limits on pipeline Lambdas cap parallel spending.
 - Idempotent pipeline starts (execution name = `entryId`).
 - AWS Budgets and Cost Anomaly Detection alerts (ADR-0002).

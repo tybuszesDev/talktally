@@ -28,7 +28,8 @@ Each entity has a Zod schema in `packages/domain`, which also checks the rules l
 | `autoApplyThreshold` | decimal | default `0.85` |
 | `dailyCapacity` | object | `{ defaultMinutes, weekdayOverrides }`; see below |
 | `activeProjectId` | ID? | project preselected on mobile |
-| `quotas` | object | see [Quotas](#quotas) |
+
+The user's [quotas](#quotas) are not a setting: they follow from membership of the Cognito group `demo` (ADR-0039).
 
 The defaults live in `defaultSettings` in `packages/domain`; `userSettingsSchema` checks complete settings (the time zone and language by shape only). `updateSettings` also rejects a time zone the runtime does not know and a language outside `dictationLanguages`. The settings item stores only the fields the user has set, plus `schemaVersion` (ADR-0020); readers fill in the rest from the defaults, so a changed default reaches every user who never set that field.
 
@@ -109,8 +110,8 @@ An entry is one dictation or text note. Its change set is stored **inside the en
 | `id`, `projectId`, `ownerId` | ID | |
 | `source` | `VOICE` \| `TEXT` | |
 | `status` | `UPLOADING` \| `TRANSCRIBING` \| `EXTRACTING` \| `NEEDS_REVIEW` \| `APPLIED` \| `FAILED` | |
-| `occurredOn` | date | the day the entry describes; default today |
-| `audio` | object? | voice entries only: S3 key, duration in seconds (once known), `AVAILABLE` \| `ARCHIVED` |
+| `occurredOn` | date | the day the entry describes; default today in the user's time zone |
+| `audio` | object? | voice entries only: the recording's S3 key `users/<sub>/entries/<entryId>.<ext>`, duration in seconds (once known), `AVAILABLE` \| `ARCHIVED` |
 | `transcript` | string? | |
 | `failure` | object? | only while `FAILED`: the step that failed (`UPLOADING`, `TRANSCRIBING` or `EXTRACTING`) and a reason code, never user content |
 | `changeSet` | object? | see below |
@@ -200,7 +201,10 @@ The top of the plan shows one quiet line per project: planned minutes against th
 
 ### Usage
 
-Per user per day: dictation seconds, entries, AI calls. Used for quota checks; expires after 90 days. Quotas are stored in seconds and calls.
+Per user per local date (in the user's time zone): dictation seconds, entries, AI calls. Used for quota checks; expires 90 days after its date. Quotas are stored in seconds and calls.
+
+- `createEntryUpload` adds 1 to `entries` in the same transaction that stores the new entry, and only while `dictationSeconds` is below the daily limit (ADR-0039). The pipeline adds the measured duration to `dictationSeconds` before transcription (ADR-0031, F-42), and extraction adds to `aiCalls` (F-44).
+- A counter nobody has added to yet is missing from the item and counts as 0.
 
 ### Template
 
@@ -228,6 +232,8 @@ The template format is plain data validated by a Zod schema. This keeps two post
 | Maximum audio length per entry | 10 min | 2 min |
 | Dictation minutes per day | 30 | 5 |
 | AI calls per day (extraction + plan suggestions) | 50 | 10 |
+
+The demo account is the member of the Cognito group `demo`; the API gives members of that group the demo quotas (ADR-0039). The defaults are the constants `defaultQuotas` of `packages/domain`. The demo values are configurable: Terraform sets them in the resolver Lambda's `DEMO_QUOTAS`, which the function checks against `quotasSchema` when it starts. Clients read their quotas from `Me.quotas`.
 
 ## Access patterns
 
@@ -315,7 +321,7 @@ DynamoDB Streams → EventBridge Pipes → event bus → rule → AppSync publis
 
 The shape of the API, not the final schema. Pagination uses `first` / `after` cursors. `Operation.payload` is `AWSJSON`; clients validate it with the same Zod schemas as the server (`packages/domain`), which avoids a large GraphQL union of payload types.
 
-The implemented part lives in [packages/graphql-schema/schema.graphql](../packages/graphql-schema/schema.graphql) and replaces the draft for those types. So far: `Query.me` with `Me` (`id`, `minimumClientVersion`, `settings`) and the [user settings](#user-settings) except `quotas`, `Mutation.updateSettings` for the time zone and the dictation language (a field left out stays as it is; `null` returns it to its default), the change signals: `Mutation.publishChange` (IAM), `Subscription.onChange(ownerId)` and `ChangeSignal`, and projects (F-32): `Query.templates`, `Query.projects(status)`, `Query.project(id)` (null for an ID the caller has no project with), `Mutation.createProject`, `updateProject` (the name so far), `archiveProject` and `setEngagement`. `Project` has the template as `templateId` and `templateVersion` instead of the draft's `TemplateRef`; its other fields come with their features. `EntityType` so far: `SETTINGS`, `PROJECT`, and `RESOURCE`, `METRIC` and `ROUTINE` for the seed items a new project starts with. AppSync requires the subscription to return the mutation's type, so both return a nullable `ChangeSignal`. GraphQL has no map type, so `weekdayOverrides` is a list of `{ weekday, minutes }`.
+The implemented part lives in [packages/graphql-schema/schema.graphql](../packages/graphql-schema/schema.graphql) and replaces the draft for those types. So far: `Query.me` with `Me` (`id`, `minimumClientVersion`, `settings`) and the [user settings](#user-settings) except `quotas`, `Mutation.updateSettings` for the time zone and the dictation language (a field left out stays as it is; `null` returns it to its default), the change signals: `Mutation.publishChange` (IAM), `Subscription.onChange(ownerId)` and `ChangeSignal`, projects (F-32): `Query.templates`, `Query.projects(status)`, `Query.project(id)` (null for an ID the caller has no project with), `Mutation.createProject`, `updateProject` (the name so far), `archiveProject` and `setEngagement`, and the entry upload (F-40): `Me.quotas`, `Mutation.createEntryUpload(input: { projectId, contentType })` returning `EntryUpload { entry, upload }`, where `upload` is a `PresignedPost` (`url`, `fields` as a list of `{ name, value }`, `maxBytes`, `expiresAt`), and `Entry` so far with `id`, `projectId`, `source`, `status`, `occurredOn`, `createdAt`, `updatedAt` and `version`. `Project` has the template as `templateId` and `templateVersion` instead of the draft's `TemplateRef`; its other fields come with their features. `EntityType` so far: `SETTINGS`, `PROJECT`, `RESOURCE`, `METRIC` and `ROUTINE` for the seed items a new project starts with, and `ENTRY`. AppSync requires the subscription to return the mutation's type, so both return a nullable `ChangeSignal`. GraphQL has no map type, so `weekdayOverrides` is a list of `{ weekday, minutes }`.
 
 ```graphql
 type Query {
