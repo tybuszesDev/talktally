@@ -12,6 +12,11 @@ export const projectModules = ['workItems', 'resources', 'metrics', 'routines'] 
 
 export type ProjectModule = (typeof projectModules)[number];
 
+/** The modules a project or template enables, each at most once. */
+export const projectModulesSchema = z
+  .array(z.enum(projectModules))
+  .refine(isUnique, 'Modules must be unique');
+
 /** A term that helps transcription and extraction, with the words people use for it. */
 export const vocabularyTermSchema = z.object({
   term: nameSchema,
@@ -30,7 +35,7 @@ export const projectSchema = z
     engagementPercent: z.int().min(0).max(100),
     templateId: z.string().min(1),
     templateVersion: z.int().positive(),
-    modules: z.array(z.enum(projectModules)).refine(isUnique, 'Modules must be unique'),
+    modules: projectModulesSchema,
     attributeDefinitions: attributeDefinitionsSchema,
     vocabulary: z.array(vocabularyTermSchema),
     ...trackedFields,
