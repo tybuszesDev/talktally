@@ -99,7 +99,8 @@ export function createProjectResolvers({ projects, now, newId }: ProjectDependen
   /**
    * Sets new shares of the active projects in one transaction. The repository also checks the
    * projects whose share stays the same and the engagement revision, so the shares still sum to
-   * 100 when the write succeeds.
+   * 100 when the write succeeds. It writes even when no share changes: a Query can return a mix
+   * of two writes, and only the checks tell such a read from the stored shares.
    */
   async function saveShares(
     read: EngagementRead,
@@ -115,7 +116,7 @@ export function createProjectResolvers({ projects, now, newId }: ProjectDependen
         changes.push(changed(project, { engagementPercent }, at));
       }
     }
-    if (changes.length > 0) await projects.saveEngagement(changes, read);
+    await projects.saveEngagement(changes, read);
     return changes;
   }
 

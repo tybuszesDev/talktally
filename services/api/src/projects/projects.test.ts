@@ -415,6 +415,19 @@ describe('Mutation.setEngagement', () => {
     expect(shares(projects)).toEqual({ [id(1)]: 100, [id(2)]: 0, [id(3)]: 0 });
   });
 
+  it('checks the revision even when no share changes', async () => {
+    const projects = memoryProjects(activeProjects(100, 0));
+    const read = await projects.engagement(userId);
+    await setup(projects).call('setEngagement', { input: input(0, 100) });
+    const { call } = setup({ ...projects, engagement: () => Promise.resolve(read) });
+
+    // The request matches the outdated read, so it would change nothing without the check.
+    const rejected = call('setEngagement', { input: input(100, 0) });
+
+    await expect(errorType(rejected)).resolves.toBe('Conflict');
+    expect(shares(projects)).toEqual({ [id(1)]: 0, [id(2)]: 100 });
+  });
+
   it('gives Conflict when a project was created after the shares were read', async () => {
     const projects = memoryProjects(activeProjects(100, 0));
     const read = await projects.engagement(userId);

@@ -211,6 +211,18 @@ describe('project repository on DynamoDB Local', () => {
     await expect(repository.get(owner, a.id)).resolves.toEqual(a);
   });
 
+  it('checks and raises the revision when no project changes', async () => {
+    const owner = randomUUID();
+    const a = await stored(owner, 100);
+    const read = await repository.engagement(owner);
+
+    await repository.saveEngagement([], read);
+
+    await expect(repository.engagement(owner)).resolves.toMatchObject({ revision: 2 });
+    await expect(repository.saveEngagement([], read)).rejects.toThrow(Conflict);
+    await expect(repository.list(owner)).resolves.toEqual([a]);
+  });
+
   it('gives Conflict to the second of two first projects created from the same read', async () => {
     const owner = randomUUID();
     const read = await repository.engagement(owner);
