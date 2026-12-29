@@ -145,6 +145,14 @@ describe('Mutation.createEntryUpload', () => {
     });
   });
 
+  it('gives the expiry in whole seconds, never after the policy’s expiration', async () => {
+    const { createUpload } = setup({ at: '2026-12-29T18:00:00.999Z' });
+
+    const result = await createUpload();
+
+    expect(result).toMatchObject({ upload: { expiresAt: '2026-12-29T18:15:00.000Z' } });
+  });
+
   it('dates the entry and counts it on the day of the user’s time zone', async () => {
     const { createUpload, entries } = setup({
       at: '2026-12-29T23:30:00.000Z',

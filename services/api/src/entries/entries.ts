@@ -123,8 +123,11 @@ export function createEntryResolvers({
           url: form.url,
           fields: Object.entries(form.fields).map(([name, value]) => ({ name, value })),
           maxBytes,
-          // From the time before signing, so it is never later than the policy's expiration.
-          expiresAt: new Date(Date.parse(at) + uploadFormLifetimeSeconds * 1000).toISOString(),
+          // From the time before signing and in whole seconds, as the policy's expiration drops
+          // the milliseconds, so it is never later than the policy's expiration.
+          expiresAt: new Date(
+            Math.floor(Date.parse(at) / 1000 + uploadFormLifetimeSeconds) * 1000,
+          ).toISOString(),
         },
       };
     },
