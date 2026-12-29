@@ -17,6 +17,22 @@ export const timestampSchema = z.iso.datetime();
 /** A calendar date `YYYY-MM-DD` in the user's time zone; impossible dates such as Feb 30 fail. */
 export const localDateSchema = z.iso.date();
 
+/**
+ * The calendar date `YYYY-MM-DD` of a moment in an IANA time zone, for example the user's
+ * "today". Throws a `RangeError` for a time zone the runtime does not know.
+ */
+export function localDateAt(timestamp: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(timestamp));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((candidate) => candidate.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 /** Line feed, carriage return, vertical tab, form feed, next line, line and paragraph separator. */
 const lineBreak = /[\n\r\v\f\u0085\u2028\u2029]/;
 

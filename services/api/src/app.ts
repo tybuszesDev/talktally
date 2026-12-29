@@ -6,9 +6,13 @@
 // would treat as data, so every resolver here is wrapped: a failure is passed through the router
 // as a `ResolverFailure` value and thrown by the handler.
 import { AppSyncGraphQLResolver } from '@aws-lambda-powertools/event-handler/appsync-graphql';
+import type { Quotas } from '@talktally/domain';
 import type { AppSyncResolverEvent, Context } from 'aws-lambda';
 
 import type { ClientVersionSource } from './client-version';
+import { createEntryResolvers } from './entries/entries';
+import type { EntryRepository } from './entries/entry-repository';
+import type { UploadForms } from './entries/upload-forms';
 import { ClientError, InternalFailure } from './errors';
 import { createMeResolver } from './me';
 import type { ProjectRepository } from './projects/project-repository';
@@ -32,7 +36,12 @@ export interface Dependencies {
   log: Log;
   settings: SettingsRepository;
   projects: ProjectRepository;
+  entries: EntryRepository;
+  /** Presigned POST forms for recordings in the audio bucket. */
+  uploadForms: UploadForms;
   clientVersion: ClientVersionSource;
+  /** Quotas of the members of the Cognito group `demo` (ADR-0039). */
+  demoQuotas: Quotas;
   /** The current time as a UTC ISO 8601 timestamp. */
   now: () => string;
   /** A new ULID. */
@@ -91,7 +100,10 @@ export function createHandler({
   log,
   settings,
   projects,
+  entries,
+  uploadForms,
   clientVersion,
+  demoQuotas,
   now,
   newId,
 }: Dependencies): Handler {
@@ -114,10 +126,10 @@ export function createHandler({
     );
   }
 
-  const me = createMeResolver({ settings, clientVersion });
+  const me = createMeResolver({ settings, clientVersion, demoQuotas });
   on('Query', 'me', (event) => me(event.identity));
 
-  const updateSettings = createUpdateSettingsResolver({ settings, clientVersion });
+  const updateSettings = createUpdateSettingsResolver({ settings, clientVersion, demoQuotas });
   on('Mutation', 'updateSettings', (event) => updateSettings(event.identity, event.arguments));
 
   const project = createProjectResolvers({ projects, now, newId });
@@ -129,6 +141,19 @@ export function createHandler({
   on('Mutation', 'archiveProject', (event) => project.archive(event.identity, event.arguments));
   on('Mutation', 'setEngagement', (event) =>
     project.setEngagement(event.identity, event.arguments),
+  );
+
+  const entry = createEntryResolvers({
+    entries,
+    projects,
+    settings,
+    uploadForms,
+    demoQuotas,
+    now,
+    newId,
+  });
+  on('Mutation', 'createEntryUpload', (event) =>
+    entry.createUpload(event.identity, event.arguments),
   );
 
   return async (event, context) => {

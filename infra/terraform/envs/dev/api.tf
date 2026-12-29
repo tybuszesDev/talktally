@@ -8,6 +8,14 @@ locals {
   api_function_name = "${local.name_prefix}api"
   # ADR-0002: 14 days in dev, 30 days in prod.
   log_retention_days = 14
+
+  # Quotas of the demo account (ADR-0039), the values of DOMAIN. Change them
+  # here; the function checks them with quotasSchema when it starts.
+  demo_quotas = {
+    maxAudioSecondsPerEntry = 2 * 60
+    dictationSecondsPerDay  = 5 * 60
+    aiCallsPerDay           = 10
+  }
 }
 
 # The zip is built during the plan, from the bundle on disk. Entries get a
@@ -69,8 +77,8 @@ resource "aws_iam_role" "api" {
 # TransactWriteItems, which needs PutItem, UpdateItem and ConditionCheckItem
 # for its Put, Update and ConditionCheck parts:
 # https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html),
-# reads the parameter and writes its own logs. Each feature adds the actions
-# its resolvers need.
+# signs upload forms, reads the parameter and writes its own logs. Each
+# feature adds the actions its resolvers need.
 resource "aws_iam_role_policy" "api" {
   name = "api"
   role = aws_iam_role.api.name
@@ -89,6 +97,14 @@ resource "aws_iam_role_policy" "api" {
         Effect   = "Allow"
         Action   = ["dynamodb:ConditionCheckItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
         Resource = aws_dynamodb_table.main.arn
+      },
+      {
+        # Presigned POST forms are signed with this role, so S3 accepts an
+        # upload only where the role may write: under uploads/ (ADR-0039).
+        Sid      = "SignUploads"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject"]
+        Resource = "${aws_s3_bucket.audio.arn}/uploads/*"
       },
       {
         Sid      = "ReadMinimumClientVersion"
@@ -140,6 +156,8 @@ resource "aws_lambda_function" "api" {
     variables = {
       TABLE_NAME                       = aws_dynamodb_table.main.name
       MINIMUM_CLIENT_VERSION_PARAMETER = aws_ssm_parameter.minimum_client_version.name
+      AUDIO_BUCKET                     = aws_s3_bucket.audio.id
+      DEMO_QUOTAS                      = jsonencode(local.demo_quotas)
       POWERTOOLS_SERVICE_NAME          = "api"
       POWERTOOLS_LOG_LEVEL             = "INFO"
     }
@@ -176,6 +194,7 @@ locals {
     "Mutation.updateProject",
     "Mutation.archiveProject",
     "Mutation.setEngagement",
+    "Mutation.createEntryUpload",
   ])
 }
 

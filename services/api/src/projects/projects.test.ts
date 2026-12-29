@@ -1,6 +1,6 @@
 // The project fields through the whole handler, with an in-memory repository that keeps the
 // ownership and version rules of the DynamoDB one.
-import type { Project } from '@talktally/domain';
+import { demoQuotas, type Project } from '@talktally/domain';
 import { findTemplate } from '@talktally/templates';
 import { describe, expect, it } from 'vitest';
 
@@ -35,7 +35,10 @@ function setup(projects: ProjectRepository = memoryProjects()) {
     log,
     settings: { get: unused, update: unused } satisfies SettingsRepository,
     projects,
+    entries: { createUpload: unused },
+    uploadForms: unused,
     clientVersion: { minimumClientVersion: unused } satisfies ClientVersionSource,
+    demoQuotas,
     now: () => now,
     newId: ulidSequence(),
   });

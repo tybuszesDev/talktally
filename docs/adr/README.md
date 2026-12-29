@@ -13,7 +13,7 @@ Each significant architecture decision is recorded as a short ADR: technology an
 | [0001](0001-monorepo-pnpm-turborepo.md) | Monorepo with pnpm workspaces and Turborepo | Accepted, amended by 0033 |
 | [0002](0002-serverless-aws-and-cost-guardrails.md) | Serverless on AWS with cost guardrails | Accepted, amended by 0028 and 0030 |
 | [0003](0003-terraform-infrastructure-as-code.md) | Terraform for all infrastructure | Accepted, amended by 0027, 0028 and 0035 |
-| [0004](0004-authentication-with-cognito.md) | Authentication with Amazon Cognito | Accepted, amended by 0032 and 0033 |
+| [0004](0004-authentication-with-cognito.md) | Authentication with Amazon Cognito | Accepted, amended by 0032, 0033 and 0039 |
 | [0005](0005-graphql-api-with-appsync.md) | GraphQL API with AWS AppSync | Accepted, amended by 0018 |
 | [0006](0006-dynamodb-single-table.md) | DynamoDB single-table data store | Accepted |
 | [0007](0007-voice-processing-pipeline.md) | Voice processing pipeline | Accepted, amended by 0031 |
@@ -40,7 +40,7 @@ Each significant architecture decision is recorded as a short ADR: technology an
 | [0028](0028-route-53-zone-for-the-app-subdomain.md) | Route 53 zones for tybu.me and the app subdomain | Accepted |
 | [0029](0029-terraform-pipeline-in-github-actions.md) | Terraform pipeline in GitHub Actions | Accepted, amended by 0035 and 0037 |
 | [0030](0030-extraction-model-nova-pro-with-forced-tool-use.md) | Extraction model Amazon Nova Pro with a forced tool call | Accepted |
-| [0031](0031-audio-input-formats-and-recording-quality.md) | Audio input formats and recording quality | Accepted, amended by 0033 |
+| [0031](0031-audio-input-formats-and-recording-quality.md) | Audio input formats and recording quality | Accepted, amended by 0033 and 0039 |
 | [0032](0032-user-pool-settings-and-invitations.md) | User pool settings and invitations | Accepted, amended by 0033 |
 | [0033](0033-interim-web-capture-app.md) | Interim web capture app | Accepted |
 | [0034](0034-autonomous-feature-work-in-claude-code.md) | Autonomous feature work in Claude Code | Accepted, amended by 0036 |
@@ -48,6 +48,7 @@ Each significant architecture decision is recorded as a short ADR: technology an
 | [0036](0036-lighter-pull-request-process.md) | Lighter pull request process | Accepted |
 | [0037](0037-web-hosting-and-deployment.md) | Web hosting and deployment | Accepted |
 | [0038](0038-tracing-without-the-x-ray-sdk-and-alerts.md) | Tracing without the X-Ray SDK, correlation IDs and alerts | Accepted |
+| [0039](0039-entry-upload-contract-and-demo-quotas.md) | Entry upload contract and demo quotas | Accepted |
 
 ## Template
 

@@ -1,5 +1,5 @@
 // Mutation.updateSettings: changes the caller's settings and returns the caller as `me` does.
-import { isDictationLanguage, userSettingsSchema } from '@talktally/domain';
+import { isDictationLanguage, userSettingsSchema, type Quotas } from '@talktally/domain';
 import type { Me } from '@talktally/graphql-schema';
 import type { AppSyncIdentity } from 'aws-lambda';
 import { z } from 'zod';
@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { ClientVersionSource } from './client-version';
 import { ValidationFailed } from './errors';
 import { callerId, toMe } from './me';
+import { quotasOf } from './quotas';
 import type { SettingsRepository } from './settings/settings-repository';
 
 // AppSync has already checked the arguments against UpdateSettingsInput; this parse gives them a
@@ -33,9 +34,11 @@ function isKnownTimeZone(timeZone: string): boolean {
 export function createUpdateSettingsResolver({
   settings,
   clientVersion,
+  demoQuotas,
 }: {
   settings: SettingsRepository;
   clientVersion: ClientVersionSource;
+  demoQuotas: Quotas;
 }): (identity: AppSyncIdentity, args: unknown) => Promise<Me> {
   return async (identity, args) => {
     const userId = callerId(identity);
@@ -53,6 +56,6 @@ export function createUpdateSettingsResolver({
       settings.update(userId, input),
       clientVersion.minimumClientVersion(),
     ]);
-    return toMe(userId, updated, minimumClientVersion);
+    return toMe(userId, updated, quotasOf(identity, demoQuotas), minimumClientVersion);
   };
 }

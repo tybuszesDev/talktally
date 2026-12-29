@@ -20,6 +20,7 @@ export type EngagementInput = {
 };
 
 export type EntityType =
+  | 'ENTRY'
   | 'METRIC'
   | 'PROJECT'
   | 'RESOURCE'

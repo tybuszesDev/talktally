@@ -57,13 +57,15 @@ module "web" {
   connect_sources = local.app_connect_sources
 }
 
-# The interim capture app (ADR-0033) records with the microphone from F-38 on.
+# The interim capture app (ADR-0033) records with the microphone from F-38 on
+# and uploads the recordings straight to the audio bucket (audio.tf), the URL
+# of every presigned POST.
 module "capture" {
   source = "../../modules/static-site"
 
   name               = "${local.name_prefix}capture"
   domain_name        = local.capture_domain
   zone_id            = data.aws_route53_zone.app.zone_id
-  connect_sources    = local.app_connect_sources
+  connect_sources    = concat(local.app_connect_sources, ["https://${aws_s3_bucket.audio.bucket_regional_domain_name}"])
   permissions_policy = "camera=(), geolocation=(), microphone=(self)"
 }

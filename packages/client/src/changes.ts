@@ -33,6 +33,8 @@ const queriesOf: Record<EntityType, readonly QueryKey[]> = {
   RESOURCE: [],
   METRIC: [],
   ROUTINE: [],
+  // Stored since F-40; the entry queries come with the pipeline and the capture screens.
+  ENTRY: [],
 };
 
 /** Every query of the user's data. */
