@@ -65,9 +65,12 @@ resource "aws_iam_role" "api" {
   })
 }
 
-# Least privilege: the function reads and updates settings items, reads the
-# parameter and writes its own logs. Each feature adds the actions its
-# resolvers need.
+# Least privilege: the function reads and queries items, writes them (also in
+# TransactWriteItems, which needs PutItem, UpdateItem and ConditionCheckItem
+# for its Put, Update and ConditionCheck parts:
+# https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html),
+# reads the parameter and writes its own logs. Each feature adds the actions
+# its resolvers need.
 resource "aws_iam_role_policy" "api" {
   name = "api"
   role = aws_iam_role.api.name
@@ -78,13 +81,13 @@ resource "aws_iam_role_policy" "api" {
       {
         Sid      = "ReadItems"
         Effect   = "Allow"
-        Action   = ["dynamodb:GetItem"]
+        Action   = ["dynamodb:GetItem", "dynamodb:Query"]
         Resource = aws_dynamodb_table.main.arn
       },
       {
         Sid      = "WriteItems"
         Effect   = "Allow"
-        Action   = ["dynamodb:UpdateItem"]
+        Action   = ["dynamodb:ConditionCheckItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
         Resource = aws_dynamodb_table.main.arn
       },
       {
@@ -163,7 +166,17 @@ resource "aws_lambda_function" "api" {
 # Fields resolved by the Lambda, as "Type.field". A new field in the schema
 # gets its resolver by being added here.
 locals {
-  api_lambda_fields = toset(["Query.me", "Mutation.updateSettings"])
+  api_lambda_fields = toset([
+    "Query.me",
+    "Query.templates",
+    "Query.projects",
+    "Query.project",
+    "Mutation.updateSettings",
+    "Mutation.createProject",
+    "Mutation.updateProject",
+    "Mutation.archiveProject",
+    "Mutation.setEngagement",
+  ])
 }
 
 data "aws_caller_identity" "current" {}

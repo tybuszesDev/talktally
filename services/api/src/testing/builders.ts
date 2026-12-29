@@ -1,5 +1,5 @@
 // Test data builders (ADR-0011): tests describe only what differs from these defaults.
-import type { SettingsOverrides } from '@talktally/domain';
+import type { Project, SettingsOverrides } from '@talktally/domain';
 import type { AppSyncIdentity, AppSyncResolverEvent, Context } from 'aws-lambda';
 
 import type { Log } from '../app';
@@ -7,6 +7,38 @@ import { settingsSortKey, userPartition } from '../keys';
 import { settingsSchemaVersion } from '../settings/stored-settings';
 
 export const userId = '7f3c9a52-1d0e-4b8a-9c41-2e5f6a7b8c90';
+
+/** A second user, for the ownership tests. */
+export const otherUserId = '2b8e4f10-6c3a-4d7e-9f21-0a1b2c3d4e5f';
+
+/** A function that returns new ULIDs in order, like `ulid()` within one millisecond. */
+export function ulidSequence(prefix = '01JF'): () => string {
+  let next = 0;
+  return () => {
+    next += 1;
+    return `${prefix}${String(next).padStart(22, '0')}`;
+  };
+}
+
+/** A project of the test user, created from the Blank template. */
+export function project(overrides: Partial<Project> = {}): Project {
+  return {
+    id: '01JF0000000000000000000P01',
+    ownerId: userId,
+    name: 'Renovation',
+    status: 'ACTIVE',
+    engagementPercent: 100,
+    templateId: 'blank',
+    templateVersion: 1,
+    modules: ['workItems', 'resources', 'metrics', 'routines'],
+    attributeDefinitions: [],
+    vocabulary: [],
+    createdAt: '2026-12-01T08:00:00Z',
+    updatedAt: '2026-12-01T08:00:00Z',
+    version: 1,
+    ...overrides,
+  };
+}
 
 /** Identity of a Cognito user pools caller, shaped as AppSync sends it. */
 export function cognitoIdentity(sub: string = userId): AppSyncIdentity {

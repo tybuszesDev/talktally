@@ -20,6 +20,8 @@
     "@aws-sdk/client-ssm": "^3.1180.0",
     "@aws-sdk/lib-dynamodb": "^3.1180.0",
     "@talktally/domain": "workspace:*",
+    "@talktally/templates": "workspace:*",
+    "ulid": "^3.0.2",
     "zod": "catalog:"
   },
   "devDependencies": {
