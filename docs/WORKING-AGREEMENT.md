@@ -17,7 +17,7 @@ These are working rules. They change with an ordinary documentation pull request
 | In review | A pull request is open and CI is green |
 | Done | The [Definition of Done](#definition-of-done-feature) is met: merged and deployed |
 
-At most two pull requests wait for review at a time, plus one feature in progress.
+At most five pull requests wait for review at a time, and at most five features are in progress. A feature that builds on an open pull request branches from it and opens its pull request against that branch; after the first one is merged, the branch is rebased onto `main` and its pull request retargeted. (Raised from two and one on 2026-12-13: CodeRabbit allows one review per hour, and the owner reviews several pull requests in one sitting.)
 
 ## Authoring rules
 

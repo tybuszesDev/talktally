@@ -88,7 +88,7 @@ The web and capture apps report errors to Sentry ([ADR-0015](docs/adr/0015-obser
   - types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`, `build`, `perf`;
   - optional scope: a workspace folder name (`web`, `mobile`, `domain`, `config`, ...) or `infra`;
   - AI-assisted commits end with a trailer naming the model, for example `Assisted-by: Claude Opus 5.5` ([ADR-0022](docs/adr/0022-ai-assistance-commit-trailer.md)).
-- Commit and push the branch at least once per working day. A pull request delivers one capability that works end to end, may cover several issues and stays within about 1000 lines of hand-written code and tests; a larger capability is split into smaller capabilities, not into layers. At most two pull requests wait for review ([ADR-0036](docs/adr/0036-lighter-pull-request-process.md), [WORKING-AGREEMENT](docs/WORKING-AGREEMENT.md)).
+- Commit and push the branch at least once per working day. A pull request delivers one capability that works end to end, may cover several issues and stays within about 1000 lines of hand-written code and tests; a larger capability is split into smaller capabilities, not into layers. At most five pull requests wait for review, and at most five features are in progress ([ADR-0036](docs/adr/0036-lighter-pull-request-process.md), [WORKING-AGREEMENT](docs/WORKING-AGREEMENT.md)).
 
 ## Pull requests
 
