@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useState, type SubmitEvent } from 'react';
 
 import { Field } from '#components/field';
-import { QueryFallback } from '#components/query-fallback';
+import { QueryFallback, RefreshFailed, usableData } from '#components/query-fallback';
 import { Button } from '#components/ui/button';
 
 import { saveFailedMessage } from '../project-text';
@@ -20,11 +20,13 @@ function RenameForm({ project }: { project: Project }) {
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!valid) return;
+    const submitted = name;
     update.mutate(
-      { id: project.id, name: name.trim() },
+      { id: project.id, name: submitted.trim() },
       {
+        // Text typed while the rename was saved stays in the field.
         onSuccess: () => {
-          setTypedName(undefined);
+          setTypedName((typed) => (typed === submitted ? undefined : typed));
         },
       },
     );
@@ -141,7 +143,8 @@ function ArchiveSection({ project }: { project: Project }) {
 export function ProjectSettingsPage() {
   const { projectId } = useParams({ from: '/signed-in/projects/$projectId/settings' });
   const project = useProject(projectId);
-  if (!project.isSuccess) {
+  const data = usableData(project);
+  if (data === undefined) {
     return (
       <QueryFallback
         query={project}
@@ -151,9 +154,10 @@ export function ProjectSettingsPage() {
       />
     );
   }
-  if (!project.data) return <ProjectMissing />;
+  if (data === null) return <ProjectMissing />;
   return (
     <div className="space-y-8">
+      <RefreshFailed query={project} testId="project" />
       <div className="space-y-1">
         <Link
           to="/projects/$projectId"
@@ -161,7 +165,7 @@ export function ProjectSettingsPage() {
           className="text-text-muted hover:text-text inline-flex min-h-11 items-center text-sm break-all"
           data-testid="back-to-project"
         >
-          {project.data.name}
+          {data.name}
         </Link>
         <h1 className="text-xl font-semibold">Project settings</h1>
       </div>
@@ -169,13 +173,13 @@ export function ProjectSettingsPage() {
         <h2 id="rename-heading" className="font-semibold">
           Name
         </h2>
-        <RenameForm project={project.data} />
+        <RenameForm project={data} />
       </section>
       <section aria-labelledby="archive-heading" className="border-border space-y-4 border-t pt-6">
         <h2 id="archive-heading" className="font-semibold">
           Archive
         </h2>
-        <ArchiveSection project={project.data} />
+        <ArchiveSection project={data} />
       </section>
     </div>
   );

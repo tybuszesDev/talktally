@@ -42,6 +42,7 @@ export function setUpMockApi() {
   return server;
 }
 
+/** Renders the whole app at `path`; the query client is returned for checks of its cache. */
 export function renderApp(path = '/') {
   const queryClient = createQueryClient();
   // The retry policy is tested in packages/client; here a failure shows at once.
@@ -51,6 +52,7 @@ export function renderApp(path = '/') {
     history: createMemoryHistory({ initialEntries: [path] }),
   });
   render(<App queryClient={queryClient} router={router} />);
+  return queryClient;
 }
 
 export async function signInAs(email: string) {

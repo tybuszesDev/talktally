@@ -143,6 +143,8 @@ export function createProjectHandlers({
         if (input.name == null) return data({ updateProject: project });
         const name = nameSchema.safeParse(input.name);
         if (!name.success) return invalid('name');
+        // Like the API, the same name after trimming changes nothing.
+        if (name.data === project.name) return data({ updateProject: project });
         return data({ updateProject: save(sub, project, { name: name.data }) });
       }),
     ),

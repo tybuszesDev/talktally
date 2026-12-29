@@ -11,7 +11,7 @@ import { cn } from 'cn';
 import { useId, useState, type SubmitEvent } from 'react';
 
 import { Field } from '#components/field';
-import { QueryFallback } from '#components/query-fallback';
+import { QueryFallback, RefreshFailed, usableData } from '#components/query-fallback';
 import { Button } from '#components/ui/button';
 
 import { moduleNames, orderedModules, saveFailedMessage } from '../project-text';
@@ -153,14 +153,19 @@ function NewProjectForm({
 export function NewProjectPage() {
   const templates = useTemplates();
   const projects = useProjects();
+  const templateList = usableData(templates);
+  const projectList = usableData(projects);
   return (
     <div className="space-y-6">
       <h1 className="text-xl font-semibold">New project</h1>
-      {templates.isSuccess && projects.isSuccess ? (
-        <NewProjectForm templates={templates.data} projects={projects.data} />
+      {templateList !== undefined && projectList !== undefined ? (
+        <>
+          <RefreshFailed query={projects} testId="templates" />
+          <NewProjectForm templates={templateList} projects={projectList} />
+        </>
       ) : (
         <QueryFallback
-          query={templates.isSuccess ? projects : templates}
+          query={templateList === undefined ? templates : projects}
           loading="Loading the templates…"
           failed="The templates could not be loaded."
           testId="templates"

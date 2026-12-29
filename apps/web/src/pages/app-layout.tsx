@@ -1,6 +1,6 @@
-import { useMe, watchChanges } from '@talktally/client';
+import { watchChanges } from '@talktally/client';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, Outlet } from '@tanstack/react-router';
+import { Link, Outlet, useRouteContext } from '@tanstack/react-router';
 import { useEffect } from 'react';
 
 import { Button } from '#components/ui/button';
@@ -13,17 +13,14 @@ const navLinkClass =
 
 /** The frame of every page after sign-in: the navigation, and live updates of the user's data. */
 export function AppLayout() {
-  const me = useMe();
+  const { session } = useRouteContext({ from: '/signed-in' });
   const queryClient = useQueryClient();
   const signOut = useSignOut();
 
-  // Changes made on another device reach every page as signals (ADR-0018), once `me` names the
-  // user.
-  const ownerId = me.data?.id;
-  useEffect(
-    () => (ownerId === undefined ? undefined : watchChanges(queryClient, ownerId)),
-    [queryClient, ownerId],
-  );
+  // Changes made on another device reach every page as signals (ADR-0018). The session names the
+  // user, so the signals start even when `me` cannot be loaded.
+  const ownerId = session.userId;
+  useEffect(() => watchChanges(queryClient, ownerId), [queryClient, ownerId]);
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">

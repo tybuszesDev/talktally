@@ -96,6 +96,12 @@ describe('updateProject', () => {
     expect(renamed).toMatchObject({ name: 'English B2', version: 2 });
   });
 
+  it('changes nothing when the name stays the same after trimming, like the API', async () => {
+    const created = await createProject({ templateId: 'blank', name: 'English' });
+    const unchanged = await updateProject({ id: created.id, name: ' English ' });
+    expect(unchanged).toEqual(created);
+  });
+
   it('reports a missing project as NotFound, which is not unexpected', async () => {
     const error = await apiErrorOf(updateProject({ id: 'mock-project-404', name: 'Other' }));
     expect(error.errorType).toBe('NotFound');

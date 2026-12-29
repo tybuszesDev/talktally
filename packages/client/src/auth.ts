@@ -100,6 +100,19 @@ async function step(attempt: () => Promise<SignInOutput>): Promise<SignInStep> {
   }
 }
 
+/** Raised by every sign-out, so work started in one session can tell that the session ended. */
+let signOuts = 0;
+
+/** Changes with every sign-out: a result that arrives with another value belongs to an ended session. */
+export function sessionGeneration(): number {
+  return signOuts;
+}
+
+async function endSession(): Promise<void> {
+  signOuts += 1;
+  await amplifySignOut();
+}
+
 /**
  * Starts a sign-in with email and password (SRP: the password never leaves the device). Tokens
  * that Amplify kept after a failed refresh are dropped first, so the new sign-in always wins.
@@ -110,7 +123,7 @@ export function signIn(email: string, password: string): Promise<SignInStep> {
       return await amplifySignIn({ username: email, password });
     } catch (error) {
       if ((error as Error | null)?.name !== 'UserAlreadyAuthenticatedException') throw error;
-      await amplifySignOut();
+      await endSession();
       return amplifySignIn({ username: email, password });
     }
   });
@@ -128,7 +141,7 @@ export function submitTotpCode(code: string): Promise<SignInStep> {
 
 /** Signs out on this device and revokes the refresh token. */
 export async function signOut(): Promise<void> {
-  await amplifySignOut();
+  await endSession();
 }
 
 /**

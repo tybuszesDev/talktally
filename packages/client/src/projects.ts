@@ -4,6 +4,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { request } from './api';
+import { sessionGeneration } from './auth';
 import { graphql } from './generated';
 import type {
   EngagementInput,
@@ -139,8 +140,13 @@ export function useProject(id: string) {
 }
 
 /**
- * A mutation of projects. Afterwards every project query is refetched, because a change of one
- * project can change the shares of the others; the returned project is cached at once.
+ * A mutation of projects. The returned project is cached at once, unless the user has signed out
+ * meanwhile. Afterwards every project query is refetched, also after a failure: a change of one
+ * project can change the shares of the others, and a rejected change (`Conflict`, `NotFound`,
+ * `ValidationFailed`) means the cached projects are outdated. The callbacks of `useMutation` run,
+ * and are awaited, before those passed to `mutate`, so a page that restores its form in `onError`
+ * already sees the refetched projects.
+ * https://tanstack.com/query/v5/docs/framework/react/guides/mutations
  */
 function useProjectMutation<TInput, TResult extends Project | readonly Project[]>(
   mutationFn: (input: TInput) => Promise<TResult>,
@@ -150,12 +156,15 @@ function useProjectMutation<TInput, TResult extends Project | readonly Project[]
     mutationFn,
     // One project change at a time, in the order they were made.
     scope: { id: 'projects' },
-    onSuccess: async (result) => {
+    onMutate: () => sessionGeneration(),
+    onSuccess: (result, _input, startedIn) => {
+      // A result that arrives after a sign-out belongs to the previous user.
+      if (startedIn !== sessionGeneration()) return;
       for (const project of [result].flat()) {
         queryClient.setQueryData(projectQueryOptions(project.id).queryKey, project);
       }
-      await queryClient.invalidateQueries({ queryKey: projectsQueryKey });
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: projectsQueryKey }),
   });
 }
 

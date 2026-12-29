@@ -3,7 +3,7 @@
 import { createProject, setEngagement } from '@talktally/client';
 import { appSyncError, createMockHandlers, mockUsers } from '@talktally/client/mocks';
 import { onlineManager } from '@tanstack/react-query';
-import { act, cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api, renderApp, setUpMockApi, signInAs } from './mocks/testing';
@@ -31,16 +31,27 @@ afterEach(() => {
   onlineManager.setOnline(true);
 });
 
+/** A promise that a mock handler waits for, so a test can act while a request is pending. */
+function gate() {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  return {
+    opened: promise,
+    open: () => {
+      resolve(undefined);
+    },
+  };
+}
+
 /** Signs in on the projects page, with the projects of `names` created in this order. */
 async function signInWithProjects(...names: string[]) {
-  renderApp('/sign-in');
+  const queryClient = renderApp('/sign-in');
   const user = await signInAs(mockUsers.signedIn);
   expect(await screen.findByRole('heading', { name: 'Projects' })).toBeDefined();
   const projects = [];
   for (const [index, name] of names.entries()) {
     projects.push(await createProject({ templateId: index === 0 ? 'renovation' : 'blank', name }));
   }
-  return { user, projects };
+  return { user, projects, queryClient };
 }
 
 function activeRows() {
@@ -115,6 +126,16 @@ describe('projects list', () => {
   });
 
   it('shows a project created on another device without a reload', async () => {
+    await signInWithProjects();
+    await screen.findByTestId('projects-empty');
+
+    await createProject({ templateId: 'blank', name: 'Leaves' });
+
+    expect(await screen.findByText('Leaves', {}, { timeout: 10_000 })).toBeDefined();
+  });
+
+  it('shows changes from another device also when the account cannot be loaded', async () => {
+    server.use(api.query('Me', () => appSyncError('InternalFailure', 'Failed')));
     await signInWithProjects();
     await screen.findByTestId('projects-empty');
 
@@ -231,6 +252,66 @@ describe('engagement editor', () => {
     );
   });
 
+  it('keeps the sliders still while saving, and shows the result of that save', async () => {
+    const { user } = await openEditor('Bathroom', 'English');
+    const pending = gate();
+    server.use(
+      api.mutation('SetEngagement', async () => {
+        await pending.opened;
+        return appSyncError('Conflict', 'Changed');
+      }),
+    );
+    await press('Bathroom', '{PageDown}', user);
+    await press('English', '{PageUp}', user);
+    await user.click(saveButton());
+
+    await press('English', '{PageUp}', user);
+    expect(screen.getByRole('slider', { name: 'English' }).getAttribute('aria-valuenow')).toBe(
+      '10',
+    );
+    pending.open();
+
+    expect((await screen.findByTestId('engagement-save-error')).textContent).toMatch(
+      /changed meanwhile/,
+    );
+    expect(screen.getByRole('slider', { name: 'English' }).getAttribute('aria-valuenow')).toBe('0');
+  });
+
+  it('reloads the projects after a rejected save before showing the saved shares', async () => {
+    const { user } = await openEditor('Bathroom', 'English');
+    let reloads = 0;
+    server.use(
+      api.mutation('SetEngagement', () => appSyncError('ValidationFailed', 'Missing project')),
+      api.query('Projects', () => {
+        reloads += 1;
+        // Nothing returned: the request goes on to the mock API.
+      }),
+    );
+    await press('Bathroom', '{PageDown}', user);
+    await press('English', '{PageUp}', user);
+    await user.click(saveButton());
+
+    await screen.findByTestId('engagement-save-error');
+    expect(reloads).toBeGreaterThan(0);
+  });
+
+  it('keeps the moved shares when the projects cannot be refreshed', async () => {
+    const { user } = await openEditor('Bathroom', 'English');
+    await press('Bathroom', '{PageDown}', user);
+    await press('English', '{PageUp}', user);
+    server.use(api.query('Projects', () => appSyncError('InternalFailure', 'Failed')));
+
+    // A project created on another device makes the editor refresh the projects.
+    await createProject({ templateId: 'blank', name: 'Leaves' });
+
+    expect(
+      (await screen.findByTestId('engagement-refresh-error', {}, { timeout: 10_000 })).textContent,
+    ).toMatch(/could not be refreshed/);
+    expect(screen.getByRole('slider', { name: 'English' }).getAttribute('aria-valuenow')).toBe(
+      '10',
+    );
+  });
+
   it('offers a new project when no project is active', async () => {
     renderApp('/sign-in');
     await signInAs(mockUsers.signedIn);
@@ -249,9 +330,9 @@ describe('project settings', () => {
     const first = signedIn.projects[0];
     if (!first) throw new Error('No project');
     cleanup();
-    renderApp(`/projects/${first.id}/settings`);
+    const queryClient = renderApp(`/projects/${first.id}/settings`);
     await screen.findByRole('heading', { name: 'Project settings' });
-    return signedIn;
+    return { ...signedIn, queryClient };
   }
 
   it('renames a project', async () => {
@@ -267,6 +348,53 @@ describe('project settings', () => {
 
     expect(await screen.findByText('Saved')).toBeDefined();
     expect((await screen.findByTestId('back-to-project')).textContent).toBe('Bathroom upstairs');
+  });
+
+  it('keeps the text typed while the rename is saved', async () => {
+    const { user } = await openSettings('Bathroom');
+    const pending = gate();
+    server.use(
+      api.mutation('UpdateProject', async () => {
+        await pending.opened;
+        // Nothing returned: the request goes on to the mock API.
+      }),
+    );
+    const name = screen.getByLabelText<HTMLInputElement>('Project name');
+    await user.clear(name);
+    await user.type(name, 'Bathroom upstairs');
+    await user.click(screen.getByRole('button', { name: 'Save name' }));
+
+    await user.type(name, ' left');
+    pending.open();
+
+    expect(
+      await screen.findByText('Bathroom upstairs', { selector: '[data-testid="back-to-project"]' }),
+    ).toBeDefined();
+    expect(name.value).toBe('Bathroom upstairs left');
+    expect(screen.getByTestId('rename-status').textContent).toBe('');
+  });
+
+  it('never caches a project saved after sign-out, which the next user could see', async () => {
+    const { user, projects, queryClient } = await openSettings('Bathroom');
+    const bathroom = projects[0];
+    if (!bathroom) throw new Error('No project');
+    const pending = gate();
+    server.use(
+      api.mutation('UpdateProject', async () => {
+        await pending.opened;
+      }),
+    );
+    await user.type(screen.getByLabelText('Project name'), ' upstairs');
+    await user.click(screen.getByRole('button', { name: 'Save name' }));
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await screen.findByLabelText('Email');
+    pending.open();
+
+    await waitFor(() => {
+      expect(queryClient.isMutating()).toBe(0);
+    });
+    expect(queryClient.getQueryData(['projects', bathroom.id])).toBeUndefined();
   });
 
   it('says so when the project is gone', async () => {

@@ -2,7 +2,7 @@ import { ApiError, useProjects, useSetEngagement, type Project } from '@talktall
 import { Link } from '@tanstack/react-router';
 import { useState, type SubmitEvent } from 'react';
 
-import { QueryFallback } from '#components/query-fallback';
+import { QueryFallback, RefreshFailed, usableData } from '#components/query-fallback';
 import { Button } from '#components/ui/button';
 import { Slider } from '#components/ui/slider';
 
@@ -29,10 +29,12 @@ function projectsChanged(error: Error): boolean {
 function ShareRow({
   project,
   value,
+  disabled,
   onChange,
 }: {
   project: Project;
   value: number;
+  disabled: boolean;
   onChange: (value: number) => void;
 }) {
   const valueText = value === 0 ? '0%, paused' : `${String(value)}%`;
@@ -51,6 +53,7 @@ function ShareRow({
         min={0}
         max={100}
         step={1}
+        disabled={disabled}
         onValueChange={([next]) => {
           if (next !== undefined) onChange(next);
         }}
@@ -95,6 +98,8 @@ function EngagementForm({ active }: { active: readonly Project[] }) {
             key={project.id}
             project={project}
             value={valueOf(project)}
+            // While a save is pending the shares stay as they were sent, so its result applies.
+            disabled={save.isPending}
             onChange={(value) => {
               setDraft({ ...draft, [project.id]: value });
               save.reset();
@@ -141,7 +146,8 @@ function EngagementForm({ active }: { active: readonly Project[] }) {
  */
 export function EngagementPage() {
   const projects = useProjects();
-  const active = projects.data?.filter(({ status }) => status === 'ACTIVE') ?? [];
+  const data = usableData(projects);
+  const active = data?.filter(({ status }) => status === 'ACTIVE') ?? [];
   return (
     <div className="space-y-6">
       <div className="space-y-1">
@@ -151,7 +157,7 @@ export function EngagementPage() {
           keeps its data but gets no plan suggestions.
         </p>
       </div>
-      {!projects.isSuccess ? (
+      {data === undefined ? (
         <QueryFallback
           query={projects}
           loading="Loading your projects…"
@@ -170,7 +176,10 @@ export function EngagementPage() {
           </Button>
         </div>
       ) : (
-        <EngagementForm active={active} />
+        <>
+          <RefreshFailed query={projects} testId="engagement" />
+          <EngagementForm active={active} />
+        </>
       )}
     </div>
   );
