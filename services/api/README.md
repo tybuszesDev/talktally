@@ -11,7 +11,7 @@ The resolver Lambda of the GraphQL API ([ADR-0005](../../docs/adr/0005-graphql-a
 | `Query.templates` | The templates of `packages/templates` |
 | `Query.projects`, `Query.project` | The caller's projects (AP1, oldest first), or one of them; `null` for an ID the caller has no project with |
 | `Mutation.createProject` | A new project from a template, stored with its seed items in one transaction; the first active project gets 100% engagement |
-| `Mutation.updateProject`, `archiveProject`, `setEngagement` | The changed project or projects; every change of several projects is one transaction with a condition on each project's `version` (`Conflict` when another request changed one meanwhile) |
+| `Mutation.updateProject`, `archiveProject`, `setEngagement` | The changed project or projects; every change of several projects is one transaction with a condition on each project's `version` (`Conflict` when another request changed one meanwhile). `createProject`, `archiveProject` and `setEngagement` also check and raise the engagement revision (`USER#<sub>` / `ENGAGEMENT`), so a project created meanwhile gives `Conflict` too |
 
 ## Files
 
@@ -21,7 +21,7 @@ The resolver Lambda of the GraphQL API ([ADR-0005](../../docs/adr/0005-graphql-a
 | `src/app.ts` | Routing and error handling |
 | `src/me.ts` | `Query.me` |
 | `src/settings/` | Settings repository (GetItem `USER#<sub>` / `SETTINGS`) and the Zod schema of each stored version |
-| `src/projects/` | Project fields, the project repository (`USER#<sub>` / `PROJECT#<id>`, TransactWriteItems), the stored project schema and the writers of seed items |
+| `src/projects/` | Project fields, the project repository (`USER#<sub>` / `PROJECT#<id>` and `ENGAGEMENT`, TransactWriteItems), the stored project and engagement schemas and the writers of seed items |
 | `src/client-version.ts` | Minimum client version from Parameter Store |
 | `src/testing/builders.ts` | Test data: AppSync events, Lambda context, stored items, projects |
 | `src/testing/memory-projects.ts` | In-memory project repository with the ownership and version rules, for unit tests |

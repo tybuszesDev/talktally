@@ -7,6 +7,9 @@ export function userPartition(userId: string): string {
 
 export const settingsSortKey = 'SETTINGS';
 
+/** The user's engagement revision, which every change of the shares checks and raises. */
+export const engagementSortKey = 'ENGAGEMENT';
+
 /** Sort key prefix of the projects in the user's partition (access pattern AP1). */
 export const projectSortKeyPrefix = 'PROJECT#';
 

@@ -23,7 +23,7 @@ import { z } from 'zod';
 
 import { NotFound, ValidationFailed } from '../errors';
 import { callerId } from '../me';
-import type { ProjectChange, ProjectRepository } from './project-repository';
+import type { EngagementRead, ProjectChange, ProjectRepository } from './project-repository';
 
 export interface ProjectDependencies {
   projects: ProjectRepository;
@@ -97,23 +97,25 @@ export function createProjectResolvers({ projects, now, newId }: ProjectDependen
   }
 
   /**
-   * Sets new shares of the active projects in one transaction; projects whose share stays the
-   * same are only checked for changes, so the shares still sum to 100 when the write succeeds.
+   * Sets new shares of the active projects in one transaction. The repository also checks the
+   * projects whose share stays the same and the engagement revision, so the shares still sum to
+   * 100 when the write succeeds.
    */
   async function saveShares(
+    read: EngagementRead,
     active: readonly Project[],
     shareOf: (project: Project) => number,
     extra: readonly ProjectChange[] = [],
   ): Promise<ProjectChange[]> {
     const at = now();
     const changes: ProjectChange[] = [...extra];
-    const unchanged: Project[] = [];
     for (const project of active) {
       const engagementPercent = shareOf(project);
-      if (engagementPercent === project.engagementPercent) unchanged.push(project);
-      else changes.push(changed(project, { engagementPercent }, at));
+      if (engagementPercent !== project.engagementPercent) {
+        changes.push(changed(project, { engagementPercent }, at));
+      }
     }
-    if (changes.length > 0) await projects.save(changes, unchanged);
+    if (changes.length > 0) await projects.saveEngagement(changes, read);
     return changes;
   }
 
@@ -144,7 +146,8 @@ export function createProjectResolvers({ projects, now, newId }: ProjectDependen
       const template = findTemplate(input.templateId);
       if (template === undefined) throw new ValidationFailed('templateId');
       const name = validName(input.name);
-      const active = (await projects.list(ownerId)).filter(isActive);
+      const read = await projects.engagement(ownerId);
+      const active = read.projects.filter(isActive);
       const created = instantiateTemplate({
         template,
         projectId: newId(),
@@ -153,11 +156,12 @@ export function createProjectResolvers({ projects, now, newId }: ProjectDependen
         now: now(),
         newId,
       });
-      // The first active project gets the whole capacity. The active projects are checked for
-      // changes in the same transaction, so the share stays right if one changes meanwhile.
+      // The first active project gets the whole capacity. The write checks the engagement
+      // revision and the active projects, so the share stays right if another request creates,
+      // archives or changes a project meanwhile.
       const engagementPercent = newProjectShare(active.map(shareOf));
       const project = { ...created.project, engagementPercent };
-      await projects.create({ ...created, project }, active);
+      await projects.create({ ...created, project }, read);
       return toGraphQLProject(project);
     },
 
@@ -169,19 +173,19 @@ export function createProjectResolvers({ projects, now, newId }: ProjectDependen
       if (before === undefined) throw new NotFound('project');
       if (name === undefined || name === before.name) return toGraphQLProject(before);
       const change = changed(before, { name }, now());
-      await projects.save([change], []);
+      await projects.save([change]);
       return toGraphQLProject(change.after);
     },
 
     async archive(identity: AppSyncIdentity, args: unknown): Promise<GraphQLProject> {
       const ownerId = callerId(identity);
       const { id } = idArgument.parse(args);
-      const all = await projects.list(ownerId);
-      const target = all.find((project) => project.id === id);
+      const read = await projects.engagement(ownerId);
+      const target = read.projects.find((project) => project.id === id);
       if (target === undefined) throw new NotFound('project');
       // Archiving again changes nothing, so a repeated request is harmless.
       if (!isActive(target)) return toGraphQLProject(target);
-      const remaining = all.filter((project) => isActive(project) && project.id !== id);
+      const remaining = read.projects.filter((project) => isActive(project) && project.id !== id);
       const shares = new Map(
         redistributeArchivedShare(target.engagementPercent, remaining.map(shareOf)).map((share) => [
           share.projectId,
@@ -190,6 +194,7 @@ export function createProjectResolvers({ projects, now, newId }: ProjectDependen
       );
       const archived = changed(target, { status: 'ARCHIVED', engagementPercent: 0 }, now());
       await saveShares(
+        read,
         remaining,
         (project) => shares.get(project.id) ?? project.engagementPercent,
         [archived],
@@ -200,10 +205,10 @@ export function createProjectResolvers({ projects, now, newId }: ProjectDependen
     async setEngagement(identity: AppSyncIdentity, args: unknown): Promise<GraphQLProject[]> {
       const ownerId = callerId(identity);
       const { input } = engagementArguments.parse(args);
-      const all = await projects.list(ownerId);
-      const owned = new Set(all.map((project) => project.id));
+      const read = await projects.engagement(ownerId);
+      const owned = new Set(read.projects.map((project) => project.id));
       if (input.some(({ projectId }) => !owned.has(projectId))) throw new NotFound('project');
-      const active = all.filter(isActive);
+      const active = read.projects.filter(isActive);
       const issue = engagementIssue(
         active.map((project) => project.id),
         input,
@@ -211,6 +216,7 @@ export function createProjectResolvers({ projects, now, newId }: ProjectDependen
       if (issue !== undefined) throw new ValidationFailed(issueField[issue]);
       const shares = new Map(input.map((share) => [share.projectId, share.engagementPercent]));
       const changes = await saveShares(
+        read,
         active,
         (project) => shares.get(project.id) ?? project.engagementPercent,
       );

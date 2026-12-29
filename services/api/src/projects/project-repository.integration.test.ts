@@ -47,10 +47,10 @@ function newProject(
   return { ...created, project: { ...created.project, engagementPercent } };
 }
 
-/** Stores a new project without seed items and returns it. */
+/** Stores a new project from the Blank template, which seeds no items, and returns it. */
 async function stored(ownerId: string, engagementPercent = 100): Promise<Project> {
   const created = newProject(ownerId, { engagementPercent });
-  await repository.create(created, []);
+  await repository.create(created, await repository.engagement(ownerId));
   return created.project;
 }
 
@@ -71,7 +71,10 @@ describe('project repository on DynamoDB Local', () => {
     const owner = randomUUID();
     const { project } = newProject(owner);
 
-    await repository.create({ project, resources: [], metrics: [], routines: [] }, []);
+    await repository.create(
+      { project, resources: [], metrics: [], routines: [] },
+      await repository.engagement(owner),
+    );
 
     await expect(repository.get(owner, project.id)).resolves.toEqual(project);
     expect(await rawItem(`USER#${owner}`, `PROJECT#${project.id}`)).toMatchObject({
@@ -93,7 +96,10 @@ describe('project repository on DynamoDB Local', () => {
       lowStockThreshold: '0.1',
     });
 
-    await repository.create({ ...created, resources: [resource, ...rest] }, []);
+    await repository.create(
+      { ...created, resources: [resource, ...rest] },
+      await repository.engagement(owner),
+    );
 
     const { Items = [] } = await documentClient.send(
       new QueryCommand({
@@ -131,14 +137,39 @@ describe('project repository on DynamoDB Local', () => {
     await expect(repository.get(randomUUID(), first.id)).resolves.toBeUndefined();
   });
 
+  it('records the active projects with a new engagement revision, as a technical item', async () => {
+    const owner = randomUUID();
+    const a = await stored(owner, 100);
+    const b = await stored(owner, 0);
+    const read = await repository.engagement(owner);
+
+    await repository.saveEngagement(
+      [
+        changed(a, { status: 'ARCHIVED', engagementPercent: 0 }),
+        changed(b, { engagementPercent: 100 }),
+      ],
+      read,
+    );
+
+    expect(read).toEqual({ ownerId: owner, revision: 2, projects: [a, b] });
+    const item = await rawItem(`USER#${owner}`, 'ENGAGEMENT');
+    expect(item).toEqual({
+      PK: { S: `USER#${owner}` },
+      SK: { S: 'ENGAGEMENT' },
+      schemaVersion: { N: '1' },
+      revision: { N: '3' },
+      activeProjectIds: { L: [{ S: b.id }] },
+    });
+  });
+
   it('saves all changes in one transaction', async () => {
     const owner = randomUUID();
     const a = await stored(owner, 100);
     const b = await stored(owner, 0);
 
-    await repository.save(
+    await repository.saveEngagement(
       [changed(a, { engagementPercent: 40 }), changed(b, { engagementPercent: 60 })],
-      [],
+      await repository.engagement(owner),
     );
 
     await expect(repository.list(owner)).resolves.toEqual([
@@ -151,37 +182,70 @@ describe('project repository on DynamoDB Local', () => {
     const owner = randomUUID();
     const a = await stored(owner, 100);
     const b = await stored(owner, 0);
-    await repository.save([changed(a, { name: 'Kitchen' })], []);
+    const read = await repository.engagement(owner);
+    await repository.save([changed(a, { name: 'Kitchen' })]);
 
-    const save = repository.save(
+    const save = repository.saveEngagement(
       [changed(a, { engagementPercent: 50 }), changed(b, { engagementPercent: 50 })],
-      [],
+      read,
     );
 
     await expect(save).rejects.toThrow(Conflict);
     await expect(repository.get(owner, b.id)).resolves.toEqual(b);
   });
 
-  it('gives Conflict when a project that only had to stay the same has changed', async () => {
+  it('gives Conflict when an active project whose share stays the same has changed', async () => {
     const owner = randomUUID();
     const a = await stored(owner, 100);
     const b = await stored(owner, 0);
-    await repository.save([changed(b, { name: 'Garden' })], []);
+    const c = await stored(owner, 0);
+    const read = await repository.engagement(owner);
+    await repository.save([changed(c, { name: 'Garden' })]);
 
-    const save = repository.save([changed(a, { name: 'Kitchen' })], [b]);
+    const save = repository.saveEngagement(
+      [changed(a, { engagementPercent: 50 }), changed(b, { engagementPercent: 50 })],
+      read,
+    );
 
     await expect(save).rejects.toThrow(Conflict);
     await expect(repository.get(owner, a.id)).resolves.toEqual(a);
   });
 
-  it('creates nothing and gives Conflict when an active project changed meanwhile', async () => {
+  it('gives Conflict to the second of two first projects created from the same read', async () => {
+    const owner = randomUUID();
+    const read = await repository.engagement(owner);
+    const first = newProject(owner, { engagementPercent: 100 });
+    const second = newProject(owner, { engagementPercent: 100 });
+
+    await repository.create(first, read);
+
+    await expect(repository.create(second, read)).rejects.toThrow(Conflict);
+    await expect(repository.list(owner)).resolves.toEqual([first.project]);
+  });
+
+  it('gives Conflict when a project was created after the projects were read', async () => {
     const owner = randomUUID();
     const a = await stored(owner, 100);
-    await repository.save([changed(a, { engagementPercent: 100, name: 'Renamed' })], []);
-    const created = newProject(owner, { engagementPercent: 0 });
+    const read = await repository.engagement(owner);
+    const b = await stored(owner, 0);
 
-    await expect(repository.create(created, [a])).rejects.toThrow(Conflict);
-    await expect(repository.get(owner, created.project.id)).resolves.toBeUndefined();
+    const save = repository.saveEngagement(
+      [changed(a, { status: 'ARCHIVED', engagementPercent: 0 })],
+      read,
+    );
+
+    await expect(save).rejects.toThrow(Conflict);
+    await expect(repository.list(owner)).resolves.toEqual([a, b]);
+  });
+
+  it('gives Conflict when the active projects differ from those of the revision', async () => {
+    const owner = randomUUID();
+    await stored(owner, 100);
+    // What a read sees while a transaction that adds a project is half written.
+    const { project } = newProject(owner, { engagementPercent: 0 });
+    await documentClient.send(new PutCommand({ TableName: tableName, Item: projectItem(project) }));
+
+    await expect(repository.engagement(owner)).rejects.toThrow(Conflict);
   });
 
   it('never overwrites a project of another schema version (ADR-0020)', async () => {
@@ -192,7 +256,7 @@ describe('project repository on DynamoDB Local', () => {
     );
 
     await expect(repository.get(owner, a.id)).rejects.toThrow(StoredItemError);
-    await expect(repository.save([changed(a, { name: 'Kitchen' })], [])).rejects.toThrow(Conflict);
+    await expect(repository.save([changed(a, { name: 'Kitchen' })])).rejects.toThrow(Conflict);
   });
 
   it('fails on a stored project that breaks the domain rules instead of returning it', async () => {

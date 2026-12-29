@@ -154,6 +154,19 @@ describe('Mutation.createProject', () => {
     expect(created).toMatchObject({ engagementPercent: 100 });
   });
 
+  it('gives Conflict to the second of two first projects created at the same time', async () => {
+    const projects = memoryProjects();
+    // Both requests read the projects before either of them writes.
+    const read = await projects.engagement(userId);
+    const { call } = setup({ ...projects, engagement: () => Promise.resolve(read) });
+
+    await call('createProject', { input: { templateId: 'blank', name: 'Kitchen' } });
+    const rejected = call('createProject', { input: { templateId: 'blank', name: 'Garden' } });
+
+    await expect(errorType(rejected)).resolves.toBe('Conflict');
+    expect(Object.values(shares(projects))).toEqual([100]);
+  });
+
   it('rejects a template that does not exist', async () => {
     const { call } = setup();
 
@@ -241,6 +254,16 @@ describe('Mutation.updateProject', () => {
     expect(projects.stored[0]).toMatchObject({ name: 'Renovation', version: 1 });
   });
 
+  it("renames the caller's project when another user's project has the same ID", async () => {
+    const theirs = project({ id: id(1), ownerId: otherUserId });
+    const projects = memoryProjects([theirs, ...activeProjects(100)]);
+    const { call } = setup(projects);
+
+    await call('updateProject', { input: { id: id(1), name: 'Kitchen' } });
+
+    expect(projects.stored).toEqual([theirs, expect.objectContaining({ name: 'Kitchen' })]);
+  });
+
   it('rejects an invalid name', async () => {
     const { call } = setup(memoryProjects(activeProjects(100)));
 
@@ -286,6 +309,26 @@ describe('Mutation.archiveProject', () => {
 
     await expect(call('archiveProject', { id: id(1) })).resolves.toMatchObject({ version: 1 });
     expect(projects.stored.map(({ version }) => version)).toEqual([1, 1]);
+  });
+
+  it('gives Conflict when a project was created after the projects were read', async () => {
+    const projects = memoryProjects();
+    const { call: create } = setup(projects);
+    const only = await create('createProject', { input: { templateId: 'blank', name: 'Kitchen' } });
+    const read = await projects.engagement(userId);
+    // Another request creates a project after the archive has read the projects.
+    await create('createProject', { input: { templateId: 'blank', name: 'Garden' } });
+    const { call } = setup({ ...projects, engagement: () => Promise.resolve(read) });
+
+    const rejected = call('archiveProject', { id: (only as { id: string }).id });
+
+    await expect(errorType(rejected)).resolves.toBe('Conflict');
+    expect(
+      projects.stored.map(({ status, engagementPercent }) => [status, engagementPercent]),
+    ).toEqual([
+      ['ACTIVE', 100],
+      ['ACTIVE', 0],
+    ]);
   });
 
   it("gives NotFound for another user's project", async () => {
@@ -359,17 +402,30 @@ describe('Mutation.setEngagement', () => {
     expect(projects.stored[1]).toMatchObject({ engagementPercent: 100, version: 1 });
   });
 
-  it('gives Conflict when a project changed after it was read', async () => {
+  it('gives Conflict when a project whose share stays the same changed after it was read', async () => {
+    const projects = memoryProjects(activeProjects(100, 0, 0));
+    const read = await projects.engagement(userId);
+    // Another request renames the third project after this one has read the projects.
+    await setup(projects).call('updateProject', { input: { id: id(3), name: 'Garden' } });
+    const { call } = setup({ ...projects, engagement: () => Promise.resolve(read) });
+
+    const rejected = call('setEngagement', { input: input(50, 50, 0) });
+
+    await expect(errorType(rejected)).resolves.toBe('Conflict');
+    expect(shares(projects)).toEqual({ [id(1)]: 100, [id(2)]: 0, [id(3)]: 0 });
+  });
+
+  it('gives Conflict when a project was created after the shares were read', async () => {
     const projects = memoryProjects(activeProjects(100, 0));
-    // A stale read: another request raised the versions after this one listed the projects.
-    const stale = projects.stored.map((stored) => ({ ...stored }));
-    for (const stored of projects.stored) stored.version = 2;
-    const { call } = setup({ ...projects, list: () => Promise.resolve(stale) });
+    const read = await projects.engagement(userId);
+    // The new project changes no version of the projects that were read, only the revision.
+    await setup(projects).call('createProject', { input: { templateId: 'blank', name: 'New' } });
+    const { call } = setup({ ...projects, engagement: () => Promise.resolve(read) });
 
     const rejected = call('setEngagement', { input: input(50, 50) });
 
     await expect(errorType(rejected)).resolves.toBe('Conflict');
-    expect(shares(projects)).toEqual({ [id(1)]: 100, [id(2)]: 0 });
+    expect(Object.values(shares(projects))).toEqual([100, 0, 0]);
   });
 });
 

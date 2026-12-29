@@ -173,7 +173,8 @@ The user divides their attention between projects with **engagement percentages*
 **Rules**
 
 - Engagement of all active projects sums to 100% (while at least one project is active). The first active project starts at 100%; a later one starts at 0% and is not planned until the user gives it a share. In general a new project gets what the active projects leave free (`newProjectShare` in `packages/domain`).
-- `setEngagement` sets all shares at once: every active project exactly once, whole numbers from 0 to 100, a total of 100. It writes the changed projects in one transaction, which also checks that the unchanged ones were not changed meanwhile.
+- `setEngagement` sets all shares at once: every active project exactly once, whole numbers from 0 to 100, a total of 100. It writes the changed projects in one transaction.
+- **Engagement revision.** The user's engagement item (`USER#<sub>` / `ENGAGEMENT`) holds a `revision` and the IDs of the active projects. Every write that changes which projects are active or their shares (create, archive, `setEngagement`) checks in the same transaction that the revision is still the one it read, raises it, and checks the version of every active project it does not write. Of two such writes at the same time, one therefore fails with `Conflict`, also when one of them creates a project that the other has not read. A rename changes neither and does not raise the revision. The item is read before the projects; a Query is only read-committed against a transaction in progress ([DynamoDB isolation levels](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html#transaction-isolation)), so the read fails with `Conflict` when the active projects it finds differ from the IDs in the item. Before the first project the item does not exist (revision 0).
 - When a project is archived, its share is redistributed to the other active projects in proportion to their current shares, rounded to whole percent with the largest remainder method (ties go to the older project). If they are all at 0%, the share is split evenly. The user can adjust it afterwards. Archiving an archived project changes nothing.
 - A project at 0% is paused: it keeps its data but receives no plan suggestions.
 
@@ -254,6 +255,7 @@ One table `talktally-<env>-main` with `PK`, `SK` and one sparse global secondary
 | Item | PK | SK | GSI1PK | GSI1SK |
 |---|---|---|---|---|
 | Settings | `USER#<sub>` | `SETTINGS` | | |
+| Engagement | `USER#<sub>` | `ENGAGEMENT` | | |
 | Usage | `USER#<sub>` | `USAGE#<date>` | | |
 | Project | `USER#<sub>` | `PROJECT#<projectId>` | | |
 | Plan item | `USER#<sub>` | `PLAN#<date>#<itemId>` | | |
@@ -270,7 +272,7 @@ How each access pattern is served:
 
 | ID | Operation |
 |---|---|
-| AP1 | Query `PK = USER#<sub>`, `SK begins_with PROJECT#` |
+| AP1 | Query `PK = USER#<sub>`, `SK begins_with PROJECT#`; before a change of the active projects or their shares, GetItem `ENGAGEMENT` first |
 | AP2 | GetItem project (also the ownership check), then Query `PK = PROJECT#<id>` for `RES#`, `MET#`, `ROUT#`, plus AP3 |
 | AP3 | Query `GSI1PK = PROJECT#<id>#OPEN`, optionally `GSI1SK begins_with <kind>#` |
 | AP4 | Query `PK = PROJECT#<id>`, `SK begins_with WI#`, descending, paged |
@@ -288,7 +290,7 @@ How each access pattern is served:
 Notes:
 
 - **Ownership is in the key.** A project item exists only under its owner's `USER#<sub>` partition. Every resolver that receives a `projectId` first reads `USER#<caller>/PROJECT#<projectId>`; if it does not exist, the request fails with `NotFound`. Child items also store `ownerId` for defence in depth.
-- **Signal attributes.** Every item that clients show also stores `ownerId`, `entityType` and `entityId` (and `projectId` below a project), so the change stream can build a signal without reading user content (ADR-0018). The settings item has `entityType` `SETTINGS` and the user's `sub` as `entityId`. Technical items (usage, idempotency) have no `entityType` and give no signal. `entityType` is a value of the GraphQL enum `EntityType`; a feature that adds an item type clients show adds its value there and its queries to `watchChanges` in `packages/client`.
+- **Signal attributes.** Every item that clients show also stores `ownerId`, `entityType` and `entityId` (and `projectId` below a project), so the change stream can build a signal without reading user content (ADR-0018). The settings item has `entityType` `SETTINGS` and the user's `sub` as `entityId`. Technical items (engagement, usage, idempotency) have no `entityType` and give no signal. `entityType` is a value of the GraphQL enum `EntityType`; a feature that adds an item type clients show adds its value there and its queries to `watchChanges` in `packages/client`.
 - **Sparse indexes** keep "open work items" and "entries waiting for review" cheap: the GSI attributes exist only in those states and are removed on transition.
 - **Applying a change set** is one `TransactWriteItems` call: the entry (operation states), and the affected work items, resources, movements, metrics, metric entries and plan items. The domain function checks the 100-item limit before writing; a larger change set is split into several transactions.
 - Usage and idempotency items use DynamoDB TTL: the attribute `expiresAt` holds the expiry time as a number of epoch seconds. DynamoDB ignores other formats, and items without `expiresAt` never expire ([DynamoDB TTL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/time-to-live-ttl-before-you-start.html)).
