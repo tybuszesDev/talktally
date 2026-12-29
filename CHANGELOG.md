@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.15.0](https://github.com/tybuszesDev/talktally/compare/v0.14.0...v0.15.0) (2026-12-29)
+
+
+### Features
+
+* **api:** add projects with engagement ([#163](https://github.com/tybuszesDev/talktally/issues/163)) ([fcf730e](https://github.com/tybuszesDev/talktally/commit/fcf730eb4a271bb61fa423df0549487306ff94f4))
+* **templates:** add Blank and Renovation templates ([#160](https://github.com/tybuszesDev/talktally/issues/160)) ([d81fa17](https://github.com/tybuszesDev/talktally/commit/d81fa17f48ddc14080be9706a7a8a9981586e027))
+* **web:** add projects list, template gallery and engagement settings ([#164](https://github.com/tybuszesDev/talktally/issues/164)) ([581b3ed](https://github.com/tybuszesDev/talktally/commit/581b3ed3881f9991acd4c9e79f31073e4ad401af))
+
 ## [0.14.0](https://github.com/tybuszesDev/talktally/compare/v0.13.2...v0.14.0) (2026-12-13)
 
 
